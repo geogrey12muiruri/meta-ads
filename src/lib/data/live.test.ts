@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetWorkspaceIdCache } from "@/lib/api/workspace";
-import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, toCampaignComparison, withMockFallback } from "./live";
+import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, fetchAudienceSuggestion, toCampaignComparison, withMockFallback } from "./live";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -191,5 +191,29 @@ describe("connectMetaFromEnv", () => {
     });
     expect(String(mock.mock.calls[0][0])).toContain("/meta/sync-from-env/");
     expect(mock.mock.calls[0][1].method).toBe("POST");
+  });
+});
+
+describe("fetchAudienceSuggestion", () => {
+  it("returns live targeting with Graph interest IDs", async () => {
+    const payload = {
+      ok: true,
+      summary: "Kenya tourists 25-55",
+      interests: [{ id: "6003139266461", name: "Tourism" }],
+      targeting: { geo_locations: { countries: ["KE"] }, flexible_spec: [] },
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(payload)));
+
+    const result = await fetchAudienceSuggestion("Safari lodge Kenya");
+    expect(result.live).toBe(true);
+    expect(result.data.interests?.[0].id).toBe("6003139266461");
+  });
+
+  it("falls back to the demo audience when the backend is down", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+    const result = await fetchAudienceSuggestion("anything");
+    expect(result.live).toBe(false);
+    expect(result.data.ok).toBe(true);
+    expect(result.data.interests?.length).toBeGreaterThan(0);
   });
 });

@@ -6,16 +6,24 @@ import { AudienceCard } from "@/components/audiences/AudienceCard";
 import { audiences } from "@/lib/mock/audiences";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { fetchAudienceSuggestion, type WithSource } from "@/lib/data/live";
+import type { AudienceSuggestResponse } from "@/lib/api/types";
 
 export default function AudiencesPage() {
   const [discoveryPrompt, setDiscoveryPrompt] = useState("");
-  const [discoveryResult, setDiscoveryResult] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [suggestion, setSuggestion] = useState<WithSource<AudienceSuggestResponse> | null>(null);
 
-  const handleDiscover = () => {
-    if (!discoveryPrompt.trim()) return;
-    setDiscoveryResult(
-      "I found an audience of ~85,000 people interested in coastal tourism and historical sites in Kenya. Estimated overlap with your best-performing segment: 62%."
-    );
+  const handleDiscover = async () => {
+    const brief = discoveryPrompt.trim();
+    if (!brief || busy) return;
+    setBusy(true);
+    try {
+      setSuggestion(await fetchAudienceSuggestion(brief));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -39,15 +47,13 @@ export default function AudiencesPage() {
             placeholder="Describe the audience you're looking for…"
             className="flex-1"
             aria-label="Audience discovery prompt"
-            onKeyDown={(e) => e.key === "Enter" && handleDiscover()}
+            onKeyDown={(e) => e.key === "Enter" && void handleDiscover()}
           />
-          <Button onClick={handleDiscover} disabled={!discoveryPrompt.trim()}>
-            Discover
+          <Button onClick={() => void handleDiscover()} disabled={!discoveryPrompt.trim() || busy}>
+            {busy ? "Discovering…" : "Discover"}
           </Button>
         </div>
-        {discoveryResult && (
-          <p className="text-sm text-muted-foreground border-t pt-3">{discoveryResult}</p>
-        )}
+        {suggestion && <AudienceSuggestion result={suggestion} />}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -55,6 +61,38 @@ export default function AudiencesPage() {
           <AudienceCard key={audience.id} audience={audience} />
         ))}
       </div>
+    </div>
+  );
+}
+
+function AudienceSuggestion({ result }: { result: WithSource<AudienceSuggestResponse> }) {
+  const { data, live } = result;
+  const interests = data.interests ?? [];
+
+  return (
+    <div className="space-y-3 border-t pt-3">
+      <div className="flex items-center gap-2">
+        {!live && <Badge variant="secondary">Demo data</Badge>}
+        {data.ok === false && <Badge variant="destructive">Could not resolve</Badge>}
+      </div>
+      <p className="text-sm leading-relaxed">{data.summary || data.error}</p>
+      {interests.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {interests.map((interest) => (
+            <Badge key={interest.id} variant="outline" className="font-mono text-xs">
+              {interest.name}
+              {interest.id !== "demo" ? ` · ${interest.id}` : ""}
+            </Badge>
+          ))}
+        </div>
+      )}
+      {Array.isArray(data.notes) && data.notes.length > 0 && (
+        <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+          {data.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

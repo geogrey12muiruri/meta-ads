@@ -8,10 +8,11 @@ import {
   listWorkspaces,
   pauseCampaign,
   startMetaOAuth,
+  suggestAudience,
   syncMetaFromEnv,
 } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/http";
-import type { CampaignStatusUpdate } from "@/lib/api/types";
+import type { AudienceSuggestResponse, CampaignStatusUpdate } from "@/lib/api/types";
 import { mapMetaConnection, mapWorkspace } from "@/lib/api/mappers";
 import { getWorkspaceId } from "@/lib/api/workspace";
 import {
@@ -148,4 +149,26 @@ export async function connectMetaFromEnv(): Promise<{
   has_ads_mcp_management: boolean;
 }> {
   return syncMetaFromEnv(await getWorkspaceId());
+}
+
+const OFFLINE_AUDIENCE: AudienceSuggestResponse = {
+  ok: true,
+  summary: "Demo audience for coastal tourism in Kenya (backend offline).",
+  notes: ["Start Django with OPENAI_API_KEY and a Meta token to resolve real interest IDs."],
+  interest_keywords: ["tourism", "Kenya travel"],
+  interests: [{ id: "demo", name: "Coastal tourism (demo)" }],
+  targeting: {
+    age_min: 25,
+    age_max: 55,
+    geo_locations: { countries: ["KE"] },
+  },
+};
+
+export function fetchAudienceSuggestion(
+  brief: string
+): Promise<WithSource<AudienceSuggestResponse>> {
+  return withMockFallback(
+    async () => suggestAudience(await getWorkspaceId(), brief),
+    () => OFFLINE_AUDIENCE
+  );
 }

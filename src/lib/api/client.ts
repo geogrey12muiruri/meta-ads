@@ -3,11 +3,13 @@ import { apiFetch } from "./http";
 import type {
   AssistantChatResponse,
   AssistantHistoryItem,
+  AudienceSuggestResponse,
   BackendMetaConnection,
   BackendWorkspace,
   CampaignListResponse,
   CampaignStatusUpdate,
   DashboardMetricsResponse,
+  InterestSearchResponse,
   MetaOAuthStartResponse,
   PerformanceSeriesResponse,
 } from "./types";
@@ -65,4 +67,24 @@ export function sendAssistantChat(
     method: "POST",
     body: JSON.stringify({ message, history }),
   });
+}
+
+/** Brief → OpenAI demographics + Graph-resolved Meta interest IDs. */
+export function suggestAudience(
+  workspaceId: number,
+  brief: string
+): Promise<AudienceSuggestResponse> {
+  return apiFetch(`/api/assistant/workspaces/${workspaceId}/audience/suggest/`, {
+    method: "POST",
+    body: JSON.stringify({ brief }),
+  });
+}
+
+export function searchInterests(
+  workspaceId: number,
+  query: string
+): Promise<InterestSearchResponse> {
+  return apiFetch(
+    `/api/assistant/workspaces/${workspaceId}/interests/?q=${encodeURIComponent(query)}`
+  );
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listCampaigns, pauseCampaign, sendAssistantChat, startMetaOAuth } from "./client";
+import { listCampaigns, pauseCampaign, sendAssistantChat, startMetaOAuth, suggestAudience } from "./client";
 
 function stubFetch(body: unknown, status = 200) {
   const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -61,5 +61,20 @@ describe("startMetaOAuth", () => {
     const result = await startMetaOAuth(2);
     expect(result.authorize_url).toContain("facebook.com");
     expect(String(mock.mock.calls[0][0])).toContain("/api/auth/workspaces/2/meta/oauth/start/");
+  });
+});
+
+describe("suggestAudience", () => {
+  it("posts the brief to the audience suggest endpoint", async () => {
+    const mock = stubFetch({
+      ok: true,
+      summary: "Kenya tourists",
+      interests: [{ id: "1", name: "Tourism" }],
+    });
+    const result = await suggestAudience(2, "Kenya safari lodge");
+    expect(result.interests?.[0].id).toBe("1");
+    const [url, init] = mock.mock.calls[0];
+    expect(url).toContain("/api/assistant/workspaces/2/audience/suggest/");
+    expect(JSON.parse(init.body)).toEqual({ brief: "Kenya safari lodge" });
   });
 });

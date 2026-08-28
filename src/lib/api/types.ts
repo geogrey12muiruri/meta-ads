@@ -27,6 +27,22 @@ export interface BackendMetaConnection {
   has_ads_mcp_management: boolean;
 }
 
+/** Result of POST /api/assistant/workspaces/{id}/audience/suggest/. */
+export interface AudienceSuggestResponse {
+  ok: boolean;
+  summary?: string;
+  notes?: string[];
+  interest_keywords?: string[];
+  interests?: { id: string; name: string }[];
+  targeting?: Record<string, unknown> | null;
+  error?: string;
+}
+
+/** Result of GET /api/assistant/workspaces/{id}/interests/?q=. */
+export interface InterestSearchResponse {
+  results: { id: string; name: string }[];
+}
+
 /** Result of GET /api/auth/workspaces/{id}/meta/oauth/start/. */
 export interface MetaOAuthStartResponse {
   authorize_url: string;
@@ -35,6 +51,8 @@ export interface MetaOAuthStartResponse {
   redirect_uri: string;
   public_base_url: string;
 }
+
+/** Result of POST /api/assistant/workspaces/{id}/chat/. */
 export interface AssistantChatResponse {
   reply: string;
   tool_trace: ToolTraceItem[];
