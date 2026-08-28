@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     "apps.mcp_client",
     "apps.campaigns",
     "apps.insights",
+    "apps.assistant",
 ]
 
 MIDDLEWARE = [
@@ -124,6 +125,10 @@ META_API_VERSION = os.getenv("META_API_VERSION", "v22.0")
 META_ADS_MCP_URL = os.getenv("META_ADS_MCP_URL", "https://mcp.facebook.com/ads")
 META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN", "").strip().strip('"')
 META_GRAPH_BASE = f"https://graph.facebook.com/{META_API_VERSION}"
+
+# OpenAI (assistant → Ads MCP)
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip().strip('"')
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
 # Required scopes for Ads MCP (ads_mcp_management is mandatory)
 META_OAUTH_SCOPES = [
