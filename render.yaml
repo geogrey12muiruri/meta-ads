@@ -1,0 +1,63 @@
+databases:
+  - name: meta-ads-db
+    plan: free
+    databaseName: meta_ads
+    user: meta_ads
+
+services:
+  - type: web
+    name: meta-ads-api
+    runtime: python
+    repo: https://github.com/geogrey12muiruri/meta-ads
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: backend
+    buildCommand: chmod +x build.sh && ./build.sh
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/health/
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: meta-ads-db
+          property: connectionString
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        fromService:
+          type: web
+          name: meta-ads-api
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: META_REDIRECT_URI
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        fromService:
+          type: web
+          name: meta-ads-web
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: meta-ads-web
+    runtime: node
+    repo: https://github.com/geogrey12muiruri/meta-ads
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: corepack enable && corepack prepare pnpm@9.15.9 --activate && pnpm install && pnpm build
+    startCommand: pnpm start
+    envVars:
+      - key: NEXT_PUBLIC_API_BASE_URL
+        fromService:
+          type: web
+          name: meta-ads-api
+          envVarKey: RENDER_EXTERNAL_URL
