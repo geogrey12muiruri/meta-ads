@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { AIMessage } from "@/components/ai/AIMessage";
 import { ApprovalDialog } from "@/components/ai/ApprovalDialog";
 import { AIThinkingState } from "@/components/shared/AIThinkingState";
-import { useMockAI } from "@/hooks/useMockAI";
-import { defaultCampaignPlan } from "@/lib/mock/assistant";
-import { ArrowUp } from "lucide-react";
+import { useAssistant } from "@/hooks/useAssistant";
+import { defaultCampaignPlan, suggestedPrompts } from "@/lib/mock/assistant";
+import { ArrowUp, Sparkles } from "lucide-react";
 
 function AssistantContent() {
-  const { messages, isThinking, sendMessage } = useMockAI();
+  const { messages, isThinking, sendMessage } = useAssistant();
   const [input, setInput] = useState("");
   const [approvalOpen, setApprovalOpen] = useState(false);
   const searchParams = useSearchParams();
@@ -44,6 +44,26 @@ function AssistantContent() {
 
       <ScrollArea className="flex-1 pr-4">
         <div className="space-y-6 pb-4">
+          {messages.length === 0 && !isThinking && (
+            <div className="space-y-3 rounded-xl border border-dashed p-6">
+              <p className="text-sm text-muted-foreground">
+                Try one of these to get started:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {suggestedPrompts.map((prompt) => (
+                  <Button
+                    key={prompt}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => sendMessage(prompt)}
+                  >
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                    {prompt}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
           {messages.map((message) => (
             <AIMessage
               key={message.id}
