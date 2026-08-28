@@ -7,6 +7,8 @@ import {
   listCampaigns,
   listWorkspaces,
   pauseCampaign,
+  startMetaOAuth,
+  syncMetaFromEnv,
 } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/http";
 import type { CampaignStatusUpdate } from "@/lib/api/types";
@@ -117,4 +119,23 @@ export function fetchWorkspaceSettings(): Promise<WithSource<WorkspaceSettings>>
     },
     () => ({ workspace: mockWorkspace, connection: mockMetaConnection })
   );
+}
+
+export function fetchWorkspaces(): Promise<WithSource<Workspace[]>> {
+  return withMockFallback(
+    async () => (await listWorkspaces()).map(mapWorkspace),
+    () => [mockWorkspace]
+  );
+}
+
+export async function beginMetaOAuth(): Promise<string> {
+  const started = await startMetaOAuth(await getWorkspaceId());
+  return started.authorize_url;
+}
+
+export async function connectMetaFromEnv(): Promise<{
+  connected: boolean;
+  has_ads_mcp_management: boolean;
+}> {
+  return syncMetaFromEnv(await getWorkspaceId());
 }

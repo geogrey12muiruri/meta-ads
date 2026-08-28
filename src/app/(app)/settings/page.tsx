@@ -1,23 +1,76 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { workspace, metaConnection } from "@/lib/mock/assistant";
+import { workspace as mockWorkspace, metaConnection as mockMetaConnection } from "@/lib/mock/assistant";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useLiveData } from "@/hooks/useLiveData";
+import { beginMetaOAuth, connectMetaFromEnv, fetchWorkspaceSettings } from "@/lib/data/live";
+import { ApiError } from "@/lib/api/http";
 
 export default function SettingsPage() {
+  const [tick, setTick] = useState(0);
+  const fetcher = useCallback(() => fetchWorkspaceSettings(), [tick]);
+  const settings = useLiveData(fetcher, {
+    workspace: mockWorkspace,
+    connection: mockMetaConnection,
+  });
+  const { workspace, connection } = settings.data;
+
   const [businessName, setBusinessName] = useState(workspace.businessName);
   const [timezone, setTimezone] = useState(workspace.timezone);
   const [compactMode, setCompactMode] = useState(false);
+  const [busy, setBusy] = useState<"oauth" | "env" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBusinessName(workspace.businessName);
+    setTimezone(workspace.timezone);
+  }, [workspace.businessName, workspace.timezone]);
+
+  const handleOAuth = async () => {
+    setBusy("oauth");
+    setNotice(null);
+    try {
+      window.location.href = await beginMetaOAuth();
+    } catch (error) {
+      setNotice(error instanceof ApiError ? error.message : "Could not start Meta OAuth");
+      setBusy(null);
+    }
+  };
+
+  const handleSyncEnv = async () => {
+    setBusy("env");
+    setNotice(null);
+    try {
+      const result = await connectMetaFromEnv();
+      setNotice(
+        result.connected
+          ? result.has_ads_mcp_management
+            ? "Meta connected from .env with ads_mcp_management."
+            : "Meta connected, but ads_mcp_management is missing on this token."
+          : "Meta is still disconnected."
+      );
+      setTick((n) => n + 1);
+    } catch (error) {
+      setNotice(error instanceof ApiError ? error.message : "Could not sync Meta from .env");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          {!settings.live && <Badge variant="secondary">Demo data</Badge>}
+        </div>
         <p className="text-muted-foreground">
           Manage your workspace and preferences.
         </p>
@@ -55,27 +108,47 @@ export default function SettingsPage() {
               <CardTitle className="text-base">Meta connection</CardTitle>
               <CardDescription>Your connected Meta assets</CardDescription>
             </div>
-            <Badge variant="default" className="gap-1">
-              <CheckCircle2 className="h-3 w-3" />
-              Connected
+            <Badge variant={connection.connected ? "default" : "secondary"} className="gap-1">
+              {connection.connected ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : (
+                <Circle className="h-3 w-3" />
+              )}
+              {connection.connected ? "Connected" : "Not connected"}
             </Badge>
           </div>
         </CardHeader>
         <CardContent className="space-y-3">
           {[
-            { label: "Ad Account", value: metaConnection.adAccount },
-            { label: "Facebook Page", value: metaConnection.facebookPage },
-            { label: "Instagram Account", value: metaConnection.instagramAccount },
-            { label: "Pixel / Dataset", value: metaConnection.pixel },
+            { label: "Ad Account", value: connection.adAccount },
+            { label: "Facebook Page", value: connection.facebookPage },
+            { label: "Instagram Account", value: connection.instagramAccount },
+            { label: "Pixel / Dataset", value: connection.pixel },
+            {
+              label: "ads_mcp_management",
+              value: connection.hasAdsMcpManagement ? "Granted" : "Missing",
+            },
           ].map((item) => (
             <div key={item.label} className="flex items-center justify-between text-sm">
               <span className="text-muted-foreground">{item.label}</span>
               <span className="font-medium">{item.value}</span>
             </div>
           ))}
-          <p className="text-xs text-muted-foreground pt-2">
-            Meta OAuth is not implemented in this prototype. Connection status is simulated.
-          </p>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Button type="button" size="sm" onClick={handleOAuth} disabled={busy !== null}>
+              {busy === "oauth" ? "Redirecting…" : "Connect with Facebook"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleSyncEnv}
+              disabled={busy !== null}
+            >
+              {busy === "env" ? "Syncing…" : "Sync token from .env"}
+            </Button>
+          </div>
+          {notice && <p className="text-xs text-muted-foreground">{notice}</p>}
         </CardContent>
       </Card>
 

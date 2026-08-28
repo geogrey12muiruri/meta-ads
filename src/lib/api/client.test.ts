@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listCampaigns, pauseCampaign, sendAssistantChat } from "./client";
+import { listCampaigns, pauseCampaign, sendAssistantChat, startMetaOAuth } from "./client";
 
 function stubFetch(body: unknown, status = 200) {
   const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -46,5 +46,20 @@ describe("pauseCampaign", () => {
     const [url, init] = mock.mock.calls[0];
     expect(url).toContain("/api/campaigns/workspaces/2/c1/pause/");
     expect(init.method).toBe("POST");
+  });
+});
+
+describe("startMetaOAuth", () => {
+  it("loads the authorize URL for the workspace", async () => {
+    const mock = stubFetch({
+      authorize_url: "https://facebook.com/dialog/oauth",
+      scopes: ["ads_mcp_management"],
+      requires_ads_mcp_management: true,
+      redirect_uri: "http://localhost/callback",
+      public_base_url: "http://localhost:8000",
+    });
+    const result = await startMetaOAuth(2);
+    expect(result.authorize_url).toContain("facebook.com");
+    expect(String(mock.mock.calls[0][0])).toContain("/api/auth/workspaces/2/meta/oauth/start/");
   });
 });

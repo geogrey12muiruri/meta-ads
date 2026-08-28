@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetWorkspaceIdCache } from "@/lib/api/workspace";
-import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, withMockFallback } from "./live";
+import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, withMockFallback } from "./live";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -139,6 +139,43 @@ describe("fetchWorkspaceSettings", () => {
     const result = await fetchWorkspaceSettings();
     expect(result.live).toBe(true);
     expect(result.data.workspace.businessName).toBe("Coastal KE");
-    expect(result.data.connection).toMatchObject({ connected: true, adAccount: "act_123" });
+    expect(result.data.connection).toMatchObject({
+      connected: true,
+      adAccount: "act_123",
+      hasAdsMcpManagement: true,
+    });
+  });
+});
+
+describe("beginMetaOAuth", () => {
+  it("returns the authorize URL from the backend", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          authorize_url: "https://facebook.com/dialog/oauth?scope=ads_mcp_management",
+          scopes: ["ads_mcp_management"],
+          requires_ads_mcp_management: true,
+          redirect_uri: "http://localhost/callback",
+          public_base_url: "http://localhost:8000",
+        })
+      )
+    );
+
+    await expect(beginMetaOAuth()).resolves.toContain("ads_mcp_management");
+  });
+});
+
+describe("connectMetaFromEnv", () => {
+  it("posts to sync-from-env", async () => {
+    const mock = vi.fn().mockResolvedValue(jsonResponse({ connected: true, has_ads_mcp_management: true }));
+    vi.stubGlobal("fetch", mock);
+
+    await expect(connectMetaFromEnv()).resolves.toEqual({
+      connected: true,
+      has_ads_mcp_management: true,
+    });
+    expect(String(mock.mock.calls[0][0])).toContain("/meta/sync-from-env/");
+    expect(mock.mock.calls[0][1].method).toBe("POST");
   });
 });

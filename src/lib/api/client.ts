@@ -8,6 +8,7 @@ import type {
   CampaignListResponse,
   CampaignStatusUpdate,
   DashboardMetricsResponse,
+  MetaOAuthStartResponse,
   PerformanceSeriesResponse,
 } from "./types";
 
@@ -17,6 +18,16 @@ export function listWorkspaces(): Promise<BackendWorkspace[]> {
 
 export function getMetaConnection(workspaceId: number): Promise<BackendMetaConnection> {
   return apiFetch(`/api/auth/workspaces/${workspaceId}/meta/`);
+}
+
+export function startMetaOAuth(workspaceId: number): Promise<MetaOAuthStartResponse> {
+  return apiFetch(`/api/auth/workspaces/${workspaceId}/meta/oauth/start/`);
+}
+
+export function syncMetaFromEnv(
+  workspaceId: number
+): Promise<{ connected: boolean; has_ads_mcp_management: boolean }> {
+  return apiFetch(`/api/auth/workspaces/${workspaceId}/meta/sync-from-env/`, { method: "POST" });
 }
 
 export async function listCampaigns(workspaceId: number): Promise<Campaign[]> {

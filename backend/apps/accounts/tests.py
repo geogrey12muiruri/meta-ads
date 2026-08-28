@@ -92,3 +92,18 @@ class WorkspaceApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("authorize_url", response.json())
         self.assertTrue(response.json()["requires_ads_mcp_management"])
+
+    @patch("apps.accounts.views.connect_from_env_token")
+    def test_sync_from_env_endpoint(self, mock_sync):
+        workspace = Workspace.objects.create(name="W1")
+        mock_sync.return_value = {
+            "connected": True,
+            "has_ads_mcp_management": True,
+            "ad_account_id": "act_1",
+        }
+        response = self.client.post(
+            reverse("meta-sync-from-env", kwargs={"workspace_id": workspace.id})
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["has_ads_mcp_management"])
+        mock_sync.assert_called_once()

@@ -27,7 +27,14 @@ export interface BackendMetaConnection {
   has_ads_mcp_management: boolean;
 }
 
-/** Result of POST /api/assistant/workspaces/{id}/chat/. */
+/** Result of GET /api/auth/workspaces/{id}/meta/oauth/start/. */
+export interface MetaOAuthStartResponse {
+  authorize_url: string;
+  scopes: string[];
+  requires_ads_mcp_management: boolean;
+  redirect_uri: string;
+  public_base_url: string;
+}
 export interface AssistantChatResponse {
   reply: string;
   tool_trace: ToolTraceItem[];

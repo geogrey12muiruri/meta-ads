@@ -52,6 +52,7 @@ describe("mapMetaConnection", () => {
       facebookPage: "Coastal Adventures Kenya",
       instagramAccount: "222",
       pixel: "333",
+      hasAdsMcpManagement: true,
     });
   });
 
