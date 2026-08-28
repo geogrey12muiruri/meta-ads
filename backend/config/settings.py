@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.mcp_client",
+    "apps.campaigns",
+    "apps.insights",
 ]
 
 MIDDLEWARE = [
