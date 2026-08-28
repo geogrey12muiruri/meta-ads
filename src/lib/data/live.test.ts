@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetWorkspaceIdCache } from "@/lib/api/workspace";
-import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, withMockFallback } from "./live";
+import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, toCampaignComparison, withMockFallback } from "./live";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -53,6 +53,20 @@ describe("fetchCampaigns", () => {
     const result = await fetchCampaigns();
     expect(result.live).toBe(false);
     expect(result.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe("toCampaignComparison", () => {
+  it("projects name and results for the analytics chart", () => {
+    expect(
+      toCampaignComparison([
+        { name: "Fort Jesus", results: 12 },
+        { name: "Water Taxi", results: 4 },
+      ])
+    ).toEqual([
+      { name: "Fort Jesus", results: 12 },
+      { name: "Water Taxi", results: 4 },
+    ]);
   });
 });
 

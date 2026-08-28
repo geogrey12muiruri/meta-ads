@@ -51,6 +51,16 @@ export function fetchCampaigns(): Promise<WithSource<Campaign[]>> {
   );
 }
 
+/** Shape campaign list data for the analytics comparison chart. */
+export function toCampaignComparison(
+  campaigns: Pick<Campaign, "name" | "results">[]
+): { name: string; results: number }[] {
+  return campaigns.map((campaign) => ({
+    name: campaign.name,
+    results: campaign.results,
+  }));
+}
+
 /**
  * Load one campaign. A live 404 stays a miss (so the page can 404);
  * transport/backend-down errors fall back to the demo catalog.

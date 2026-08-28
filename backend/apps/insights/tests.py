@@ -92,3 +92,14 @@ class InsightsApiTests(TestCase):
         self.assertEqual(response.json()["roas"], 1.5)
         mock_metrics.assert_called_once()
         self.assertEqual(mock_metrics.call_args.kwargs["range_days"], 14)
+
+    @patch("apps.insights.views.get_performance_series")
+    def test_performance_endpoint(self, mock_series):
+        mock_series.return_value = [{"date": "Weekend Escape", "spend": 50, "results": 4}]
+        response = self.client.get(
+            reverse("insights-performance", kwargs={"workspace_id": self.workspace.id}),
+            {"range": 7},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["range"], 7)
+        self.assertEqual(len(response.json()["results"]), 1)
