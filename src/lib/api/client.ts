@@ -1,0 +1,56 @@
+import type { Campaign } from "@/lib/types";
+import { apiFetch } from "./http";
+import type {
+  AssistantChatResponse,
+  AssistantHistoryItem,
+  BackendMetaConnection,
+  BackendWorkspace,
+  CampaignListResponse,
+  DashboardMetricsResponse,
+  PerformanceSeriesResponse,
+} from "./types";
+
+export function listWorkspaces(): Promise<BackendWorkspace[]> {
+  return apiFetch("/api/auth/workspaces/");
+}
+
+export function getMetaConnection(workspaceId: number): Promise<BackendMetaConnection> {
+  return apiFetch(`/api/auth/workspaces/${workspaceId}/meta/`);
+}
+
+export async function listCampaigns(workspaceId: number): Promise<Campaign[]> {
+  const data = await apiFetch<CampaignListResponse>(`/api/campaigns/workspaces/${workspaceId}/`);
+  return data.results;
+}
+
+export function getCampaign(workspaceId: number, campaignId: string): Promise<Campaign> {
+  return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/`);
+}
+
+export function pauseCampaign(workspaceId: number, campaignId: string): Promise<Campaign> {
+  return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/pause/`, { method: "POST" });
+}
+
+export function activateCampaign(workspaceId: number, campaignId: string): Promise<Campaign> {
+  return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/activate/`, { method: "POST" });
+}
+
+export function getDashboardMetrics(workspaceId: number, range: number): Promise<DashboardMetricsResponse> {
+  return apiFetch(`/api/insights/workspaces/${workspaceId}/dashboard/?range=${range}`);
+}
+
+export function getPerformanceSeries(workspaceId: number, range: number): Promise<PerformanceSeriesResponse> {
+  return apiFetch(`/api/insights/workspaces/${workspaceId}/performance/?range=${range}`);
+}
+
+/** User prompt → backend OpenAI agent → Meta Ads MCP tools → reply + tool trace. */
+export function sendAssistantChat(
+  workspaceId: number,
+  message: string,
+  history: AssistantHistoryItem[] = []
+): Promise<AssistantChatResponse> {
+  return apiFetch(`/api/assistant/workspaces/${workspaceId}/chat/`, {
+    method: "POST",
+    body: JSON.stringify({ message, history }),
+  });
+}

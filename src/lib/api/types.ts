@@ -1,0 +1,46 @@
+import type { Campaign, PerformanceDataPoint, DashboardMetrics, ToolTraceItem } from "@/lib/types";
+
+/** Workspace as serialized by the Django backend (snake_case). */
+export interface BackendWorkspace {
+  id: number;
+  name: string;
+  business_name: string;
+  timezone: string;
+}
+
+/** Meta connection as serialized by the Django backend. */
+export interface BackendMetaConnection {
+  connected: boolean;
+  ad_account: string;
+  ad_account_id: string;
+  facebook_page: string;
+  facebook_page_id: string;
+  instagram_account_id: string;
+  pixel_id: string;
+  scopes: string[];
+  has_ads_mcp_management: boolean;
+}
+
+/** Result of POST /api/assistant/workspaces/{id}/chat/. */
+export interface AssistantChatResponse {
+  reply: string;
+  tool_trace: ToolTraceItem[];
+  model: string;
+}
+
+/** Chat turn accepted by the assistant endpoint's `history` field. */
+export interface AssistantHistoryItem {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface CampaignListResponse {
+  results: Campaign[];
+}
+
+export interface PerformanceSeriesResponse {
+  results: PerformanceDataPoint[];
+  range: number;
+}
+
+export type DashboardMetricsResponse = DashboardMetrics;

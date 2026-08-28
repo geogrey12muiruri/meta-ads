@@ -107,11 +107,20 @@ export interface CampaignPlan {
   destination: string;
 }
 
+/** One backend tool invocation (Meta Ads MCP / interest search) made while answering. */
+export interface ToolTraceItem {
+  tool: string;
+  arguments?: Record<string, unknown>;
+  ok: boolean;
+  error?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   plan?: CampaignPlan;
+  toolTrace?: ToolTraceItem[];
   timestamp: Date;
 }
 
