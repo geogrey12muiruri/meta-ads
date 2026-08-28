@@ -1,7 +1,9 @@
-import { mockAdsProvider } from "@/lib/providers";
+import { fetchCampaigns } from "@/lib/data/live";
 import { CampaignsContent } from "@/components/campaigns/CampaignsContent";
 
-export default function CampaignsPage() {
-  const campaigns = mockAdsProvider.listCampaigns();
-  return <CampaignsContent campaigns={campaigns} />;
+export const dynamic = "force-dynamic";
+
+export default async function CampaignsPage() {
+  const { data: campaigns, live } = await fetchCampaigns();
+  return <CampaignsContent campaigns={campaigns} live={live} />;
 }

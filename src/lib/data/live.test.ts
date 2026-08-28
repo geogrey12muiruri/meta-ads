@@ -1,0 +1,109 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetWorkspaceIdCache } from "@/lib/api/workspace";
+import { fetchCampaigns, fetchDashboard, fetchWorkspaceSettings, withMockFallback } from "./live";
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+beforeEach(() => {
+  resetWorkspaceIdCache();
+  vi.stubEnv("NEXT_PUBLIC_WORKSPACE_ID", "1");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("withMockFallback", () => {
+  it("marks backend data as live", async () => {
+    const result = await withMockFallback(
+      () => Promise.resolve("backend"),
+      () => "mock"
+    );
+    expect(result).toEqual({ data: "backend", live: true });
+  });
+
+  it("returns the fallback when the fetcher fails", async () => {
+    const result = await withMockFallback(
+      () => Promise.reject(new TypeError("fetch failed")),
+      () => "mock"
+    );
+    expect(result).toEqual({ data: "mock", live: false });
+  });
+});
+
+describe("fetchCampaigns", () => {
+  it("returns live campaigns from the backend", async () => {
+    const campaign = { id: "c1", name: "Fort Jesus Experience" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ results: [campaign] })));
+
+    const result = await fetchCampaigns();
+    expect(result.live).toBe(true);
+    expect(result.data).toEqual([campaign]);
+  });
+
+  it("falls back to demo campaigns when the backend errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ detail: "Meta account is not connected" }, 400))
+    );
+
+    const result = await fetchCampaigns();
+    expect(result.live).toBe(false);
+    expect(result.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe("fetchDashboard", () => {
+  it("combines metrics and performance series", async () => {
+    const metrics = { spend: 100, results: 10, costPerResult: 10, roas: 3 };
+    const point = { date: "2026-08-28", spend: 50, results: 5 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/dashboard/")) return Promise.resolve(jsonResponse(metrics));
+        return Promise.resolve(jsonResponse({ results: [point], range: 7 }));
+      })
+    );
+
+    const result = await fetchDashboard(7);
+    expect(result.live).toBe(true);
+    expect(result.data.metrics).toEqual(metrics);
+    expect(result.data.performance).toEqual([point]);
+  });
+});
+
+describe("fetchWorkspaceSettings", () => {
+  it("maps the workspace and meta connection", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.endsWith("/api/auth/workspaces/")) {
+          return Promise.resolve(
+            jsonResponse([{ id: 1, name: "Coastal", business_name: "Coastal KE", timezone: "Africa/Nairobi" }])
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({
+            connected: true,
+            ad_account: "act_123",
+            ad_account_id: "123",
+            facebook_page: "Coastal Page",
+            facebook_page_id: "111",
+            instagram_account_id: "222",
+            pixel_id: "333",
+            scopes: [],
+            has_ads_mcp_management: true,
+          })
+        );
+      })
+    );
+
+    const result = await fetchWorkspaceSettings();
+    expect(result.live).toBe(true);
+    expect(result.data.workspace.businessName).toBe("Coastal KE");
+    expect(result.data.connection).toMatchObject({ connected: true, adAccount: "act_123" });
+  });
+});

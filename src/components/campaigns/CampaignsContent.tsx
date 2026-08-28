@@ -5,14 +5,16 @@ import { CampaignTable } from "./CampaignTable";
 import { AICommandBar } from "@/components/ai/AICommandBar";
 import { mockAIProvider } from "@/lib/providers";
 import type { Campaign } from "@/lib/types";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
 
 interface CampaignsContentProps {
   campaigns: Campaign[];
+  live?: boolean;
 }
 
-export function CampaignsContent({ campaigns }: CampaignsContentProps) {
+export function CampaignsContent({ campaigns, live = false }: CampaignsContentProps) {
   const [search, setSearch] = useState("");
   const prompts = mockAIProvider.getSuggestedPrompts().slice(0, 2);
 
@@ -23,7 +25,10 @@ export function CampaignsContent({ campaigns }: CampaignsContentProps) {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Campaigns</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-semibold tracking-tight">Campaigns</h1>
+          {!live && <Badge variant="secondary">Demo data</Badge>}
+        </div>
         <p className="text-muted-foreground">
           Manage and monitor your advertising campaigns.
         </p>
