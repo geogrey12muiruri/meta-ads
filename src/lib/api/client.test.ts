@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listCampaigns, sendAssistantChat } from "./client";
+import { listCampaigns, pauseCampaign, sendAssistantChat } from "./client";
 
 function stubFetch(body: unknown, status = 200) {
   const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -36,5 +36,15 @@ describe("sendAssistantChat", () => {
       message: "Create a campaign",
       history: [{ role: "user", content: "Hi" }],
     });
+  });
+});
+
+describe("pauseCampaign", () => {
+  it("posts to the pause endpoint and returns the status update", async () => {
+    const mock = stubFetch({ id: "c1", status: "paused" });
+    await expect(pauseCampaign(2, "c1")).resolves.toEqual({ id: "c1", status: "paused" });
+    const [url, init] = mock.mock.calls[0];
+    expect(url).toContain("/api/campaigns/workspaces/2/c1/pause/");
+    expect(init.method).toBe("POST");
   });
 });

@@ -1,4 +1,10 @@
-import type { Campaign, PerformanceDataPoint, DashboardMetrics, ToolTraceItem } from "@/lib/types";
+import type {
+  Campaign,
+  CampaignStatus,
+  PerformanceDataPoint,
+  DashboardMetrics,
+  ToolTraceItem,
+} from "@/lib/types";
 
 /** Workspace as serialized by the Django backend (snake_case). */
 export interface BackendWorkspace {
@@ -36,6 +42,12 @@ export interface AssistantHistoryItem {
 
 export interface CampaignListResponse {
   results: Campaign[];
+}
+
+/** Result of POST pause/activate — MCP updates status only. */
+export interface CampaignStatusUpdate {
+  id: string;
+  status: CampaignStatus;
 }
 
 export interface PerformanceSeriesResponse {

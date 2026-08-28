@@ -5,7 +5,13 @@ from unittest.mock import MagicMock, patch
 
 from apps.accounts.models import MetaConnection, Workspace
 from apps.campaigns.mappers import extract_entity_list, map_objective, map_status, normalize_campaign
-from apps.campaigns.services import CampaignServiceError, list_campaigns, pause_campaign
+from apps.campaigns.services import (
+    CampaignServiceError,
+    activate_campaign,
+    get_campaign,
+    list_campaigns,
+    pause_campaign,
+)
 
 
 class MapperTests(SimpleTestCase):
@@ -90,6 +96,19 @@ class CampaignServiceTests(TestCase):
         self.assertEqual(results[0]["status"], "paused")
         mock_client.get_campaigns.assert_called_once_with("act_1")
 
+    @patch("apps.campaigns.services.list_campaigns")
+    def test_get_campaign_by_id(self, mock_list):
+        mock_list.return_value = [{"id": "c1", "name": "Weekend Escape"}]
+        found = get_campaign(self.connection, "c1")
+        self.assertEqual(found["name"], "Weekend Escape")
+
+    @patch("apps.campaigns.services.list_campaigns")
+    def test_get_campaign_missing(self, mock_list):
+        mock_list.return_value = [{"id": "c1"}]
+        with self.assertRaises(CampaignServiceError) as ctx:
+            get_campaign(self.connection, "missing")
+        self.assertEqual(ctx.exception.status, 404)
+
     @patch("apps.campaigns.services.MetaAdsMCPClient")
     def test_pause_campaign(self, mock_client_cls):
         mock_client = MagicMock()
@@ -103,6 +122,21 @@ class CampaignServiceTests(TestCase):
             entity_id="c1",
             entity_type="campaign",
             status="PAUSED",
+        )
+
+    @patch("apps.campaigns.services.MetaAdsMCPClient")
+    def test_activate_campaign(self, mock_client_cls):
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client_cls.return_value = mock_client
+
+        result = activate_campaign(self.connection, "c1")
+        self.assertEqual(result["status"], "active")
+        mock_client.update_entity.assert_called_once_with(
+            ad_account_id="act_1",
+            entity_id="c1",
+            entity_type="campaign",
+            status="ACTIVE",
         )
 
 
@@ -138,3 +172,15 @@ class CampaignApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["status"], "paused")
+
+    @patch("apps.campaigns.views.activate_campaign")
+    def test_activate_endpoint(self, mock_activate):
+        mock_activate.return_value = {"id": "1", "status": "active"}
+        response = self.client.post(
+            reverse(
+                "campaign-activate",
+                kwargs={"workspace_id": self.workspace.id, "campaign_id": "1"},
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "active")

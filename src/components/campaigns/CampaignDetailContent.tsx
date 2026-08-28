@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Pause, Play, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CampaignStatusBadge } from "./CampaignStatusBadge";
 import { MetricCard } from "@/components/analytics/MetricCard";
@@ -11,6 +12,8 @@ import { PerformanceChart } from "@/components/analytics/PerformanceChart";
 import { RecommendationCard } from "@/components/shared/RecommendationCard";
 import { CreativeCard } from "@/components/creatives/CreativeCard";
 import { useDateRange } from "@/hooks/useDateRange";
+import { updateCampaignStatus } from "@/lib/data/live";
+import { ApiError } from "@/lib/api/http";
 import type {
   Campaign,
   AdSet,
@@ -32,6 +35,7 @@ import {
 
 interface CampaignDetailContentProps {
   campaign: Campaign;
+  live?: boolean;
   adSets: AdSet[];
   creatives: Creative[];
   insights: Insight[];
@@ -41,6 +45,7 @@ interface CampaignDetailContentProps {
 
 export function CampaignDetailContent({
   campaign: initialCampaign,
+  live = false,
   adSets,
   creatives,
   insights,
@@ -48,13 +53,29 @@ export function CampaignDetailContent({
   performanceData,
 }: CampaignDetailContentProps) {
   const [campaign, setCampaign] = useState(initialCampaign);
+  const [pending, setPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const { range, setRange } = useDateRange(14);
 
-  const togglePause = () => {
-    setCampaign((c) => ({
-      ...c,
-      status: (c.status === "active" ? "paused" : "active") as CampaignStatus,
-    }));
+  const togglePause = async () => {
+    const next = campaign.status === "active" ? "paused" : "active";
+    if (!live) {
+      setCampaign((c) => ({ ...c, status: next as CampaignStatus }));
+      return;
+    }
+    setPending(true);
+    setActionError(null);
+    try {
+      const update = await updateCampaignStatus(
+        campaign.id,
+        next === "paused" ? "pause" : "activate"
+      );
+      setCampaign((c) => ({ ...c, status: update.status }));
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : "Could not update campaign status");
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -67,17 +88,19 @@ export function CampaignDetailContent({
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">{campaign.name}</h1>
             <CampaignStatusBadge status={campaign.status} />
+            {!live && <Badge variant="secondary">Demo data</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
             {objectiveLabel(campaign.objective)} · {formatCurrency(campaign.dailyBudget)}/day
           </p>
+          {actionError && <p className="text-sm text-destructive">{actionError}</p>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm">
             <Pencil className="mr-1.5 h-3.5 w-3.5" />
             Edit
           </Button>
-          <Button variant="outline" size="sm" onClick={togglePause}>
+          <Button variant="outline" size="sm" onClick={togglePause} disabled={pending}>
             {campaign.status === "active" ? (
               <>
                 <Pause className="mr-1.5 h-3.5 w-3.5" />

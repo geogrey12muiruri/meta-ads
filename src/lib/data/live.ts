@@ -1,10 +1,15 @@
 import {
+  activateCampaign,
+  getCampaign,
   getDashboardMetrics,
   getMetaConnection,
   getPerformanceSeries,
   listCampaigns,
   listWorkspaces,
+  pauseCampaign,
 } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/http";
+import type { CampaignStatusUpdate } from "@/lib/api/types";
 import { mapMetaConnection, mapWorkspace } from "@/lib/api/mappers";
 import { getWorkspaceId } from "@/lib/api/workspace";
 import {
@@ -42,6 +47,31 @@ export function fetchCampaigns(): Promise<WithSource<Campaign[]>> {
     async () => listCampaigns(await getWorkspaceId()),
     () => mockAdsProvider.listCampaigns()
   );
+}
+
+/**
+ * Load one campaign. A live 404 stays a miss (so the page can 404);
+ * transport/backend-down errors fall back to the demo catalog.
+ */
+export async function fetchCampaign(id: string): Promise<WithSource<Campaign | null>> {
+  try {
+    return { data: await getCampaign(await getWorkspaceId(), id), live: true };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return { data: null, live: true };
+    }
+    return { data: mockAdsProvider.getCampaign(id) ?? null, live: false };
+  }
+}
+
+export async function updateCampaignStatus(
+  campaignId: string,
+  action: "pause" | "activate"
+): Promise<CampaignStatusUpdate> {
+  const workspaceId = await getWorkspaceId();
+  return action === "pause"
+    ? pauseCampaign(workspaceId, campaignId)
+    : activateCampaign(workspaceId, campaignId);
 }
 
 export interface DashboardData {

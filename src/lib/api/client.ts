@@ -6,6 +6,7 @@ import type {
   BackendMetaConnection,
   BackendWorkspace,
   CampaignListResponse,
+  CampaignStatusUpdate,
   DashboardMetricsResponse,
   PerformanceSeriesResponse,
 } from "./types";
@@ -27,11 +28,11 @@ export function getCampaign(workspaceId: number, campaignId: string): Promise<Ca
   return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/`);
 }
 
-export function pauseCampaign(workspaceId: number, campaignId: string): Promise<Campaign> {
+export function pauseCampaign(workspaceId: number, campaignId: string): Promise<CampaignStatusUpdate> {
   return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/pause/`, { method: "POST" });
 }
 
-export function activateCampaign(workspaceId: number, campaignId: string): Promise<Campaign> {
+export function activateCampaign(workspaceId: number, campaignId: string): Promise<CampaignStatusUpdate> {
   return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/activate/`, { method: "POST" });
 }
 

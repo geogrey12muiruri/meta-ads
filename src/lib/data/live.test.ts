@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetWorkspaceIdCache } from "@/lib/api/workspace";
-import { fetchCampaigns, fetchDashboard, fetchWorkspaceSettings, withMockFallback } from "./live";
+import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, withMockFallback } from "./live";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -53,6 +53,41 @@ describe("fetchCampaigns", () => {
     const result = await fetchCampaigns();
     expect(result.live).toBe(false);
     expect(result.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe("fetchCampaign", () => {
+  it("returns a live campaign from the backend", async () => {
+    const campaign = { id: "c1", name: "Fort Jesus Experience", status: "paused" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(campaign)));
+
+    const result = await fetchCampaign("c1");
+    expect(result).toEqual({ data: campaign, live: true });
+  });
+
+  it("keeps a live 404 as a miss so the page can 404", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ detail: "Campaign not found" }, 404)));
+
+    const result = await fetchCampaign("missing");
+    expect(result).toEqual({ data: null, live: true });
+  });
+
+  it("falls back to the demo catalog when the backend is down", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+
+    const result = await fetchCampaign("camp-1");
+    expect(result.live).toBe(false);
+    expect(result.data?.id).toBe("camp-1");
+  });
+});
+
+describe("updateCampaignStatus", () => {
+  it("posts pause through the workspace campaigns API", async () => {
+    const mock = vi.fn().mockResolvedValue(jsonResponse({ id: "c1", status: "paused" }));
+    vi.stubGlobal("fetch", mock);
+
+    await expect(updateCampaignStatus("c1", "pause")).resolves.toEqual({ id: "c1", status: "paused" });
+    expect(String(mock.mock.calls[0][0])).toContain("/api/campaigns/workspaces/1/c1/pause/");
   });
 });
 
