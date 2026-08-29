@@ -25,6 +25,7 @@ export const metaConnection: MetaConnection = {
   instagramAccount: "@coastaladventures.ke",
   pixel: "Coastal Pixel (ID: 987654321)",
   hasAdsMcpManagement: true,
+  hasAdsManagement: true,
 };
 
 export const suggestedPrompts = [

@@ -44,7 +44,7 @@ class WorkspaceApiTests(TestCase):
         workspace = Workspace.objects.get(name="Coastal Ads")
         self.assertTrue(MetaConnection.objects.filter(workspace=workspace).exists())
 
-    def test_connect_token_with_explicit_ids_requires_ads_mcp_management(self):
+    def test_connect_token_with_explicit_ids_requires_ads_management(self):
         workspace = Workspace.objects.create(name="W1")
         MetaConnection.objects.create(workspace=workspace)
         response = self.client.post(
@@ -52,12 +52,12 @@ class WorkspaceApiTests(TestCase):
             {
                 "access_token": "EAAtesttoken123456",
                 "ad_account_id": "999",
-                "scopes": ["ads_read", "ads_management"],
+                "scopes": ["ads_read", "pages_show_list"],
             },
             format="json",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["required_scope"], "ads_mcp_management")
+        self.assertEqual(response.json()["required_scope"], "ads_management")
 
     @patch("apps.accounts.views.apply_discovery")
     def test_connect_token_auto_discovers_ids(self, mock_discover):
@@ -91,7 +91,7 @@ class WorkspaceApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("authorize_url", response.json())
-        self.assertTrue(response.json()["requires_ads_mcp_management"])
+        self.assertTrue(response.json()["requires_ads_management"])
 
     @patch("apps.accounts.views.connect_from_env_token")
     def test_sync_from_env_endpoint(self, mock_sync):

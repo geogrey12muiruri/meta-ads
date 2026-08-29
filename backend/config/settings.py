@@ -37,6 +37,21 @@ PUBLIC_BASE_URL = os.getenv(
     f"https://{_render_host}" if _render_host else "http://127.0.0.1:8000",
 ).rstrip("/")
 
+_cors_default = "http://localhost:3000,http://127.0.0.1:3000"
+if _render_host:
+    _cors_default = f"{_cors_default},https://meta-ads-web-tv5v.onrender.com"
+FRONTEND_BASE_URL = os.getenv(
+    "FRONTEND_BASE_URL",
+    next(
+        (
+            origin.strip()
+            for origin in _cors_default.split(",")
+            if origin.strip() and "localhost" not in origin and "127.0.0.1" not in origin
+        ),
+        "http://localhost:3000",
+    ),
+).rstrip("/")
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

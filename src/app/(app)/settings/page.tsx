@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,10 @@ import { Button } from "@/components/ui/button";
 import { useLiveData } from "@/hooks/useLiveData";
 import { beginMetaOAuth, connectMetaFromEnv, fetchWorkspaceSettings } from "@/lib/data/live";
 import { ApiError } from "@/lib/api/http";
+import { apiBaseUrl } from "@/lib/api/config";
 
-export default function SettingsPage() {
+function SettingsContent() {
+  const searchParams = useSearchParams();
   const [tick, setTick] = useState(0);
   const fetcher = useCallback(() => fetchWorkspaceSettings(), [tick]);
   const settings = useLiveData(fetcher, {
@@ -33,6 +36,16 @@ export default function SettingsPage() {
     setTimezone(workspace.timezone);
   }, [workspace.businessName, workspace.timezone]);
 
+  useEffect(() => {
+    const oauth = searchParams.get("oauth");
+    if (oauth === "success") {
+      setNotice("Meta connected successfully. You can now create campaigns from the assistant.");
+      setTick((n) => n + 1);
+    } else if (oauth === "error") {
+      setNotice(searchParams.get("detail") || "Meta OAuth failed. Try connecting again.");
+    }
+  }, [searchParams]);
+
   const handleOAuth = async () => {
     setBusy("oauth");
     setNotice(null);
@@ -51,9 +64,7 @@ export default function SettingsPage() {
       const result = await connectMetaFromEnv();
       setNotice(
         result.connected
-          ? result.has_ads_mcp_management
-            ? "Meta connected from .env with ads_mcp_management."
-            : "Meta connected, but ads_mcp_management is missing on this token."
+          ? "Meta connected from .env."
           : "Meta is still disconnected."
       );
       setTick((n) => n + 1);
@@ -125,8 +136,12 @@ export default function SettingsPage() {
             { label: "Instagram Account", value: connection.instagramAccount },
             { label: "Pixel / Dataset", value: connection.pixel },
             {
-              label: "ads_mcp_management",
-              value: connection.hasAdsMcpManagement ? "Granted" : "Missing",
+              label: "ads_management",
+              value: connection.hasAdsManagement ? "Granted" : "Missing",
+            },
+            {
+              label: "API backend",
+              value: apiBaseUrl(),
             },
           ].map((item) => (
             <div key={item.label} className="flex items-center justify-between text-sm">
@@ -178,5 +193,13 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsContent />
+    </Suspense>
   );
 }

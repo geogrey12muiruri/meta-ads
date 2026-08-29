@@ -138,6 +138,7 @@ export interface MetaConnection {
   instagramAccount: string;
   pixel: string;
   hasAdsMcpManagement: boolean;
+  hasAdsManagement: boolean;
 }
 
 export interface ActivityItem {

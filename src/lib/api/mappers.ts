@@ -18,6 +18,7 @@ export function mapMetaConnection(raw: BackendMetaConnection): MetaConnection {
     instagramAccount: raw.instagram_account_id || "Not connected",
     pixel: raw.pixel_id || "Not connected",
     hasAdsMcpManagement: raw.has_ads_mcp_management,
+    hasAdsManagement: raw.has_ads_management,
   };
 }
 

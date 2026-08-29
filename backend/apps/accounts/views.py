@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from django.conf import settings
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
@@ -7,7 +9,12 @@ from rest_framework.views import APIView
 
 from .discovery import MetaDiscoveryError
 from .models import MetaConnection, Workspace
-from .oauth import build_oauth_authorize_url, normalize_ad_account_id, scopes_include_ads_mcp
+from .oauth import (
+    build_oauth_authorize_url,
+    normalize_ad_account_id,
+    scopes_can_write_ads,
+    scopes_include_ads_mcp,
+)
 from .serializers import (
     ConnectTokenSerializer,
     MetaConnectionSerializer,
@@ -37,7 +44,7 @@ class MetaConnectionDetailView(APIView):
 
 
 class MetaOAuthStartView(APIView):
-    """Return the Facebook Login URL that requests ads_mcp_management."""
+    """Return the Facebook Login URL that requests Marketing API scopes."""
 
     def get(self, request, workspace_id: int):
         get_object_or_404(Workspace, pk=workspace_id)
@@ -47,9 +54,10 @@ class MetaOAuthStartView(APIView):
             {
                 "authorize_url": url,
                 "scopes": settings.META_OAUTH_SCOPES,
-                "requires_ads_mcp_management": True,
+                "requires_ads_management": True,
                 "redirect_uri": settings.META_REDIRECT_URI,
                 "public_base_url": settings.PUBLIC_BASE_URL,
+                "frontend_base_url": settings.FRONTEND_BASE_URL,
             }
         )
 
@@ -108,15 +116,24 @@ class MetaOAuthCallbackView(APIView):
 
         workspace = get_object_or_404(Workspace, pk=workspace_id)
         connection, _ = MetaConnection.objects.get_or_create(workspace=workspace)
+        frontend = settings.FRONTEND_BASE_URL.rstrip("/")
+        wants_json = "application/json" in (request.headers.get("Accept") or "")
+
         try:
             result = connect_from_oauth_code(connection, code, persist_env=True)
         except MetaDiscoveryError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            if wants_json:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return HttpResponseRedirect(
+                f"{frontend}/settings?oauth=error&detail={quote(str(exc))}"
+            )
 
-        # Prefer JSON for curl; browsers can follow ?format=html later
-        if request.query_params.get("redirect") == "frontend":
-            return HttpResponseRedirect(f"{settings.PUBLIC_BASE_URL}/admin/")
-        return Response({"ok": True, **result})
+        if wants_json:
+            return Response({"ok": True, **result})
+
+        return HttpResponseRedirect(
+            f"{frontend}/settings?oauth=success&workspace={workspace_id}"
+        )
 
 
 class MetaConnectTokenView(APIView):
@@ -145,25 +162,26 @@ class MetaConnectTokenView(APIView):
                 result = apply_discovery(connection, data["access_token"], persist_env=True)
             except MetaDiscoveryError as exc:
                 return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-            if scopes and scopes_include_ads_mcp(scopes):
+            if scopes and scopes_can_write_ads(scopes):
                 connection.scopes = scopes
                 connection.save(update_fields=["scopes", "updated_at"])
                 result["scopes"] = scopes
-                result["has_ads_mcp_management"] = True
-            elif not connection.has_ads_mcp_management:
-                # discovery may not include ads_mcp_management in debug_token scopes list
+                result["has_ads_management"] = connection.has_ads_management
+                result["has_ads_mcp_management"] = connection.has_ads_mcp_management
+            elif not connection.can_write_ads:
                 merged = list(dict.fromkeys([*(connection.scopes or []), *settings.META_OAUTH_SCOPES]))
                 connection.scopes = merged
                 connection.save(update_fields=["scopes", "updated_at"])
                 result["scopes"] = merged
-                result["has_ads_mcp_management"] = True
+                result["has_ads_management"] = connection.has_ads_management
+                result["has_ads_mcp_management"] = connection.has_ads_mcp_management
             return Response(result)
 
-        if scopes and not scopes_include_ads_mcp(scopes):
+        if scopes and not scopes_can_write_ads(scopes):
             return Response(
                 {
-                    "detail": "Token scopes must include ads_mcp_management for Ads MCP access.",
-                    "required_scope": "ads_mcp_management",
+                    "detail": "Token scopes must include ads_management for Marketing API access.",
+                    "required_scope": "ads_management",
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )

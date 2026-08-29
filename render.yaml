@@ -45,6 +45,11 @@ services:
           type: web
           name: meta-ads-web
           envVarKey: RENDER_EXTERNAL_URL
+      - key: FRONTEND_BASE_URL
+        fromService:
+          type: web
+          name: meta-ads-web
+          envVarKey: RENDER_EXTERNAL_URL
 
   - type: web
     name: meta-ads-web

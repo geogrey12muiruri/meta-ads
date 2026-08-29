@@ -25,6 +25,7 @@ export interface BackendMetaConnection {
   pixel_id: string;
   scopes: string[];
   has_ads_mcp_management: boolean;
+  has_ads_management: boolean;
 }
 
 /** Result of POST /api/assistant/workspaces/{id}/audience/suggest/. */

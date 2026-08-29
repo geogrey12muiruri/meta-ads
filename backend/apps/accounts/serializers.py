@@ -15,6 +15,7 @@ class MetaConnectionSerializer(serializers.ModelSerializer):
     ad_account = serializers.SerializerMethodField()
     facebook_page = serializers.CharField(source="facebook_page_name", read_only=True)
     has_ads_mcp_management = serializers.BooleanField(read_only=True)
+    has_ads_management = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = MetaConnection
@@ -30,6 +31,7 @@ class MetaConnectionSerializer(serializers.ModelSerializer):
             "pixel_id",
             "scopes",
             "has_ads_mcp_management",
+            "has_ads_management",
             "updated_at",
         ]
         read_only_fields = fields
