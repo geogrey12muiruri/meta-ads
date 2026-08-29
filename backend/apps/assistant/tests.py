@@ -92,7 +92,7 @@ class AssistantToolTests(TestCase):
         self.assertEqual(payload["campaign_name"], "Safari Lodge")
         self.assertEqual(payload["campaign_daily_budget"], 50000)
         self.assertEqual(payload["special_ad_categories"], "[]")
-        self.assertEqual(payload["is_adset_budget_sharing_enabled"], False)
+        self.assertNotIn("is_adset_budget_sharing_enabled", payload)
         self.assertEqual(payload["ad_account_id"], "act_1")
 
     @patch("apps.assistant.tools.MetaAdsMCPClient")
@@ -140,6 +140,26 @@ class AssistantToolTests(TestCase):
         self.assertEqual(result["id"], "adset1")
         mock_client.call_tool.assert_called_once()
         self.assertEqual(mock_client.call_tool.call_args[0][0], "ads_create_ad_set")
+        payload = mock_client.call_tool.call_args[0][1]
+        self.assertIsInstance(payload["targeting"], str)
+        self.assertIn("6003139266461", payload["targeting"])
+        self.assertEqual(payload["promoted_object"], '{"page_id": "page1"}')
+
+    def test_format_tool_payload_includes_summary(self):
+        from apps.assistant.formatting import format_tool_payload
+
+        payload = format_tool_payload(
+            "suggest_audience",
+            {
+                "ok": True,
+                "summary": "Mombasa tourists",
+                "demographics": {"age_min": 18, "age_max": 65, "geo_locations": {"countries": ["KE"]}},
+                "interests": [{"id": "1", "name": "Travel"}],
+                "targeting": {},
+            },
+        )
+        self.assertIn("Mombasa tourists", payload)
+        self.assertIn('"summary"', payload)
 
     def test_unknown_tool(self):
         with self.assertRaises(CampaignServiceError) as ctx:

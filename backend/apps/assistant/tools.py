@@ -17,8 +17,10 @@ from apps.insights.services import get_dashboard_metrics
 from apps.mcp_client import MetaAdsMCPAuthError, MetaAdsMCPClient, MetaAdsMCPError
 
 from .audience import suggest_audience
-from .campaigns import normalize_special_ad_categories
+from .campaigns import campaign_schedule, normalize_special_ad_categories
+from .formatting import format_tool_payload
 from .interests import InterestSearchError, search_ad_interests
+from .mcp_payload import mcp_json, parse_mcp_json
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -204,7 +206,7 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
         )
 
     if name == "create_campaign":
-        _require_connection(connection)
+        ad_account_id = _require_connection(connection)
         lifetime_budget = arguments.get("lifetime_budget_cents")
         daily_budget = arguments.get("daily_budget_cents")
         run_days = int(arguments.get("run_days") or 0)
@@ -219,8 +221,8 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
             "special_ad_categories": normalize_special_ad_categories(
                 arguments.get("special_ad_categories")
             ),
-            "is_adset_budget_sharing_enabled": False,
         }
+        payload.update(campaign_schedule(run_days))
         if daily_budget and not lifetime_budget:
             payload["campaign_daily_budget"] = int(daily_budget)
         if lifetime_budget:
@@ -232,8 +234,8 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
             raise CampaignServiceError(str(exc), status=502) from exc
 
     if name == "create_ad_set":
-        _require_connection(connection)
-        targeting = arguments.get("targeting") or {}
+        ad_account_id = _require_connection(connection)
+        targeting = parse_mcp_json(arguments.get("targeting"))
         # Guard: reject interest entries without ids
         for block in targeting.get("flexible_spec") or []:
             for interest in block.get("interests") or []:
@@ -242,18 +244,20 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
                         "Interest entries must include Meta interest id from search_interests",
                         status=400,
                     )
-        payload = {
+        payload: dict[str, Any] = {
             "ad_account_id": ad_account_id,
             "campaign_id": arguments["campaign_id"],
             "ad_set_name": arguments["ad_set_name"],
             "billing_event": arguments["billing_event"],
             "optimization_goal": arguments["optimization_goal"],
-            "targeting": targeting,
+            "targeting": mcp_json(targeting),
         }
         if arguments.get("daily_budget_cents"):
             payload["daily_budget"] = int(arguments["daily_budget_cents"])
+        if arguments.get("lifetime_budget_cents"):
+            payload["lifetime_budget"] = int(arguments["lifetime_budget_cents"])
         if connection.facebook_page_id:
-            payload.setdefault("promoted_object", {"page_id": connection.facebook_page_id})
+            payload["promoted_object"] = mcp_json({"page_id": connection.facebook_page_id})
         try:
             with MetaAdsMCPClient(token) as client:
                 return client.call_tool("ads_create_ad_set", payload)
@@ -269,5 +273,7 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
     raise CampaignServiceError(f"Unknown tool: {name}", status=400)
 
 
-def tool_result_json(result: Any) -> str:
+def tool_result_json(result: Any, *, tool_name: str | None = None) -> str:
+    if tool_name:
+        return format_tool_payload(tool_name, result)
     return json.dumps(result, default=str)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 _NO_SPECIAL = frozenset({"", "none", "no", "no special", "normal", "[]"})
@@ -40,3 +41,15 @@ def _clean_category_list(items: list[Any]) -> list[str]:
         if token not in cleaned:
             cleaned.append(token)
     return cleaned
+
+
+def campaign_schedule(run_days: int) -> dict[str, str]:
+    """Return MCP campaign start/stop timestamps for a fixed run length."""
+    if run_days <= 0:
+        return {}
+    start = datetime.now(timezone.utc).replace(microsecond=0)
+    stop = start + timedelta(days=run_days)
+    return {
+        "campaign_start_time": start.isoformat().replace("+00:00", "Z"),
+        "campaign_stop_time": stop.isoformat().replace("+00:00", "Z"),
+    }
