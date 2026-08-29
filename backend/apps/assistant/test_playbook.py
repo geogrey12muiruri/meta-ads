@@ -100,6 +100,8 @@ class CreateLocalCampaignTests(TestCase):
             ad_set_payload["promoted_object"],
             {"page_id": "115122070402740"},
         )
+        self.assertEqual(ad_set_payload["bid_strategy"], "LOWEST_COST_WITH_BID_CAP")
+        self.assertEqual(ad_set_payload["bid_amount"], 500)
 
     @patch("apps.assistant.playbook.suggest_audience")
     def test_create_local_campaign_fails_without_interests(self, mock_audience):

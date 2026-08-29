@@ -34,7 +34,8 @@ For "create a campaign" requests with enough detail:
 Infer defaults when the user omits them:
 - campaign name: short slug from the offer (e.g. "Fort Jesus Experience")
 - objective: OUTCOME_SALES for bookings/sales, OUTCOME_TRAFFIC for site visits, OUTCOME_AWARENESS for reach
-- budget: total over N days → lifetime_budget_cents = total * 100, run_days = N (account currency minor units)
+- budget: total over N days → lifetime_budget_cents = total in account currency units, run_days = N
+- bid_amount: NEVER ask the user — ad sets auto-infer a bid cap from the campaign budget
 
 ## Meta constraints
 - special_ad_categories: only for housing/employment/credit/political — normal tourism/sales use none (omit field).

@@ -115,6 +115,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "enum": ["IMPRESSIONS", "LINK_CLICKS", "POST_ENGAGEMENT", "VIDEO_VIEWS"],
                     },
                     "optimization_goal": {"type": "string"},
+                    "bid_amount_cents": {
+                        "type": "integer",
+                        "description": "Optional bid cap in account currency units; auto-inferred from budget if omitted",
+                    },
                 },
                 "required": ["brief", "campaign_name"],
             },
@@ -177,6 +181,10 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "targeting": {
                         "type": "object",
                         "description": "Meta targeting JSON with geo_locations and optional flexible_spec interests with ids",
+                    },
+                    "bid_amount_cents": {
+                        "type": "integer",
+                        "description": "Optional bid cap in account currency units; auto-inferred from budget if omitted",
                     },
                 },
                 "required": [

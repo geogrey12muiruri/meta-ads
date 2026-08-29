@@ -142,6 +142,8 @@ class AssistantToolTests(TestCase):
         self.assertIsInstance(payload["targeting"], dict)
         self.assertIn("6003139266461", str(payload["targeting"]))
         self.assertEqual(payload["promoted_object"], {"page_id": "page1"})
+        self.assertEqual(payload["bid_strategy"], "LOWEST_COST_WITH_BID_CAP")
+        self.assertGreater(payload["bid_amount"], 0)
 
     def test_format_tool_payload_includes_summary(self):
         from apps.assistant.formatting import format_tool_payload

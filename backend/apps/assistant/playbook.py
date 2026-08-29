@@ -143,6 +143,7 @@ def create_local_campaign(
                 "billing_event": billing_event,
                 "optimization_goal": optimization_goal,
                 "targeting": audience["targeting"],
+                **budget,
             },
         )
         ad_set_result = client.create_ad_set(ad_account_id, ad_set_payload)
@@ -174,6 +175,7 @@ def create_local_campaign(
             "id": ad_set_id,
             "name": ad_set_name,
             "status": extract_entity_id(ad_set_result, "status") or "PAUSED",
+            "bid_amount": ad_set_payload.get("bid_amount"),
         },
         "audience": {
             "summary": audience.get("summary"),
