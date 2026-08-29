@@ -1,4 +1,4 @@
-"""Dashboard metrics derived from Meta Ads MCP insights."""
+"""Dashboard metrics from Meta Marketing API insights."""
 
 from __future__ import annotations
 
@@ -7,9 +7,8 @@ from typing import Any
 from apps.accounts.models import MetaConnection
 from apps.accounts.oauth import normalize_ad_account_id
 from apps.campaigns.mappers import extract_entity_list
-from apps.campaigns.services import CampaignServiceError, _client_for
-from apps.mcp_client import MetaAdsMCPAuthError, MetaAdsMCPError
-
+from apps.campaigns.services import CampaignServiceError
+from apps.meta_graph import MetaGraphAuthError, MetaGraphClient, MetaGraphError
 
 DATE_PRESET_BY_RANGE = {
     7: "last_7d",
@@ -70,14 +69,16 @@ def get_dashboard_metrics(connection: MetaConnection, *, range_days: int = 7) ->
     ad_account_id = normalize_ad_account_id(connection.ad_account_id)
     if not ad_account_id:
         raise CampaignServiceError("Ad account is not configured on this connection", status=400)
+    if not connection.access_token:
+        raise CampaignServiceError("Meta account is not connected", status=400)
 
     date_preset = DATE_PRESET_BY_RANGE.get(range_days, "last_7d")
     try:
-        with _client_for(connection) as client:
+        with MetaGraphClient(connection.access_token) as client:
             payload = client.get_insights(ad_account_id, date_preset=date_preset)
-    except MetaAdsMCPAuthError as exc:
+    except MetaGraphAuthError as exc:
         raise CampaignServiceError(str(exc), status=401) from exc
-    except MetaAdsMCPError as exc:
+    except MetaGraphError as exc:
         raise CampaignServiceError(str(exc), status=502) from exc
 
     entities = extract_entity_list(payload)
@@ -89,23 +90,19 @@ def get_performance_series(
     *,
     range_days: int = 7,
 ) -> list[dict[str, Any]]:
-    """
-    Build a simple performance series from account-level entity metrics.
-
-    Full day-by-day time series depends on Ads MCP time_increment support;
-    until then we return a single aggregated point per campaign as a series.
-    """
     ad_account_id = normalize_ad_account_id(connection.ad_account_id)
     if not ad_account_id:
         raise CampaignServiceError("Ad account is not configured on this connection", status=400)
+    if not connection.access_token:
+        raise CampaignServiceError("Meta account is not connected", status=400)
 
     date_preset = DATE_PRESET_BY_RANGE.get(range_days, "last_7d")
     try:
-        with _client_for(connection) as client:
+        with MetaGraphClient(connection.access_token) as client:
             payload = client.get_insights(ad_account_id, date_preset=date_preset)
-    except MetaAdsMCPAuthError as exc:
+    except MetaGraphAuthError as exc:
         raise CampaignServiceError(str(exc), status=401) from exc
-    except MetaAdsMCPError as exc:
+    except MetaGraphError as exc:
         raise CampaignServiceError(str(exc), status=502) from exc
 
     series = []

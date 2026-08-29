@@ -61,6 +61,14 @@ class MetaConnection(models.Model):
     def has_ads_mcp_management(self) -> bool:
         return "ads_mcp_management" in (self.scopes or [])
 
+    @property
+    def has_ads_management(self) -> bool:
+        return "ads_management" in (self.scopes or [])
+
+    @property
+    def can_write_ads(self) -> bool:
+        return self.has_ads_management or self.has_ads_mcp_management
+
     def mark_connected(self, *, access_token: str, scopes: list[str] | None = None) -> None:
         self.access_token = access_token
         self.scopes = scopes or list(settings.META_OAUTH_SCOPES)

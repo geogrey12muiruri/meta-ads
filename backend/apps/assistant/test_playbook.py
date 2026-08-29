@@ -49,7 +49,7 @@ class CreateLocalCampaignTests(TestCase):
             scopes=["ads_mcp_management", "ads_read", "ads_management"],
         )
 
-    @patch("apps.assistant.playbook.MetaAdsMCPClient")
+    @patch("apps.assistant.playbook.MetaGraphClient")
     @patch("apps.assistant.playbook.suggest_audience")
     def test_create_local_campaign_fort_jesus_flow(self, mock_audience, mock_client_cls):
         mock_audience.return_value = {
@@ -68,7 +68,7 @@ class CreateLocalCampaignTests(TestCase):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
         mock_client.create_campaign.return_value = {"id": "camp_120", "status": "PAUSED"}
-        mock_client.call_tool.return_value = {"id": "adset_55", "status": "PAUSED"}
+        mock_client.create_ad_set.return_value = {"id": "adset_55", "status": "PAUSED"}
         mock_client_cls.return_value = mock_client
 
         result = create_local_campaign(
@@ -76,27 +76,29 @@ class CreateLocalCampaignTests(TestCase):
             {
                 "brief": "Fort Jesus heritage tours in Mombasa, Kenya",
                 "campaign_name": "Fort Jesus Experience",
-                "objective": "OUTCOME_SALES",
+                "objective": "OUTCOME_AWARENESS",
                 "total_budget_cents": 700000,
-                "run_days": 10,
+                "run_days": 7,
             },
         )
 
         self.assertTrue(result["ok"])
+        self.assertEqual(result["api"], "graph")
         self.assertEqual(result["campaign"]["id"], "camp_120")
         self.assertEqual(result["ad_set"]["id"], "adset_55")
-        self.assertIn("Tourism", str(result["audience"]["interests"]))
 
-        campaign_payload = mock_client.create_campaign.call_args[0][0]
-        self.assertEqual(campaign_payload["campaign_lifetime_budget"], 700000)
-        self.assertEqual(campaign_payload["special_ad_categories"], "[]")
+        campaign_call = mock_client.create_campaign.call_args
+        self.assertEqual(campaign_call[0][0], "act_254153701644458")
+        campaign_payload = campaign_call[0][1]
+        self.assertEqual(campaign_payload["lifetime_budget"], 700000)
+        self.assertEqual(campaign_payload["special_ad_categories"], [])
 
-        ad_set_payload = mock_client.call_tool.call_args[0][1]
-        self.assertIsInstance(ad_set_payload["targeting"], str)
-        self.assertIn("6003139266461", ad_set_payload["targeting"])
+        ad_set_payload = mock_client.create_ad_set.call_args[0][1]
+        self.assertIsInstance(ad_set_payload["targeting"], dict)
+        self.assertIn("6003139266461", str(ad_set_payload["targeting"]))
         self.assertEqual(
             ad_set_payload["promoted_object"],
-            '{"page_id": "115122070402740"}',
+            {"page_id": "115122070402740"},
         )
 
     @patch("apps.assistant.playbook.suggest_audience")

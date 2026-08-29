@@ -71,8 +71,8 @@ class AssistantToolTests(TestCase):
                 },
             )
 
-    @patch("apps.assistant.tools.MetaAdsMCPClient")
-    def test_create_campaign_via_mcp(self, mock_client_cls):
+    @patch("apps.assistant.tools.MetaGraphClient")
+    def test_create_campaign_via_graph(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
         mock_client.create_campaign.return_value = {"id": "120", "status": "PAUSED"}
@@ -88,14 +88,13 @@ class AssistantToolTests(TestCase):
             },
         )
         self.assertEqual(result["id"], "120")
-        payload = mock_client.create_campaign.call_args[0][0]
-        self.assertEqual(payload["campaign_name"], "Safari Lodge")
-        self.assertEqual(payload["campaign_daily_budget"], 50000)
-        self.assertEqual(payload["special_ad_categories"], "[]")
-        self.assertNotIn("is_adset_budget_sharing_enabled", payload)
-        self.assertEqual(payload["ad_account_id"], "act_1")
+        payload = mock_client.create_campaign.call_args[0][1]
+        self.assertEqual(payload["name"], "Safari Lodge")
+        self.assertEqual(payload["daily_budget"], 50000)
+        self.assertEqual(payload["special_ad_categories"], [])
+        self.assertEqual(mock_client.create_campaign.call_args[0][0], "act_1")
 
-    @patch("apps.assistant.tools.MetaAdsMCPClient")
+    @patch("apps.assistant.tools.MetaGraphClient")
     def test_create_campaign_lifetime_budget_from_run_days(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
@@ -112,15 +111,15 @@ class AssistantToolTests(TestCase):
                 "run_days": 10,
             },
         )
-        payload = mock_client.create_campaign.call_args[0][0]
-        self.assertEqual(payload["campaign_lifetime_budget"], 700000)
-        self.assertNotIn("campaign_daily_budget", payload)
+        payload = mock_client.create_campaign.call_args[0][1]
+        self.assertEqual(payload["lifetime_budget"], 700000)
+        self.assertNotIn("daily_budget", payload)
 
-    @patch("apps.assistant.tools.MetaAdsMCPClient")
+    @patch("apps.assistant.tools.MetaGraphClient")
     def test_create_ad_set_with_interest_ids(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
-        mock_client.call_tool.return_value = {"id": "adset1"}
+        mock_client.create_ad_set.return_value = {"id": "adset1"}
         mock_client_cls.return_value = mock_client
 
         result = execute_tool(
@@ -138,12 +137,11 @@ class AssistantToolTests(TestCase):
             },
         )
         self.assertEqual(result["id"], "adset1")
-        mock_client.call_tool.assert_called_once()
-        self.assertEqual(mock_client.call_tool.call_args[0][0], "ads_create_ad_set")
-        payload = mock_client.call_tool.call_args[0][1]
-        self.assertIsInstance(payload["targeting"], str)
-        self.assertIn("6003139266461", payload["targeting"])
-        self.assertEqual(payload["promoted_object"], '{"page_id": "page1"}')
+        mock_client.create_ad_set.assert_called_once()
+        payload = mock_client.create_ad_set.call_args[0][1]
+        self.assertIsInstance(payload["targeting"], dict)
+        self.assertIn("6003139266461", str(payload["targeting"]))
+        self.assertEqual(payload["promoted_object"], {"page_id": "page1"})
 
     def test_format_tool_payload_includes_summary(self):
         from apps.assistant.formatting import format_tool_payload

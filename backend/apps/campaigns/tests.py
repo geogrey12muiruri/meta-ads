@@ -66,18 +66,18 @@ class CampaignServiceTests(TestCase):
             list_campaigns(self.connection)
         self.assertEqual(ctx.exception.status, 400)
 
-    def test_list_requires_ads_mcp_scope(self):
-        self.connection.scopes = ["ads_read"]
+    def test_list_requires_ads_scope(self):
+        self.connection.scopes = ["pages_show_list"]
         self.connection.save()
         with self.assertRaises(CampaignServiceError) as ctx:
             list_campaigns(self.connection)
         self.assertEqual(ctx.exception.status, 403)
 
-    @patch("apps.campaigns.services.MetaAdsMCPClient")
-    def test_list_campaigns_via_mcp(self, mock_client_cls):
+    @patch("apps.campaigns.services.MetaGraphClient")
+    def test_list_campaigns_via_graph(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
-        mock_client.get_campaigns.return_value = {
+        mock_client.list_campaigns.return_value = {
             "data": [
                 {
                     "id": "c1",
@@ -94,7 +94,7 @@ class CampaignServiceTests(TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["name"], "Weekend Escape")
         self.assertEqual(results[0]["status"], "paused")
-        mock_client.get_campaigns.assert_called_once_with("act_1")
+        mock_client.list_campaigns.assert_called_once_with("act_1")
 
     @patch("apps.campaigns.services.list_campaigns")
     def test_get_campaign_by_id(self, mock_list):
@@ -109,7 +109,7 @@ class CampaignServiceTests(TestCase):
             get_campaign(self.connection, "missing")
         self.assertEqual(ctx.exception.status, 404)
 
-    @patch("apps.campaigns.services.MetaAdsMCPClient")
+    @patch("apps.campaigns.services.MetaGraphClient")
     def test_pause_campaign(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
@@ -117,14 +117,9 @@ class CampaignServiceTests(TestCase):
 
         result = pause_campaign(self.connection, "c1")
         self.assertEqual(result["status"], "paused")
-        mock_client.update_entity.assert_called_once_with(
-            ad_account_id="act_1",
-            entity_id="c1",
-            entity_type="campaign",
-            status="PAUSED",
-        )
+        mock_client.update_campaign.assert_called_once_with("c1", {"status": "PAUSED"})
 
-    @patch("apps.campaigns.services.MetaAdsMCPClient")
+    @patch("apps.campaigns.services.MetaGraphClient")
     def test_activate_campaign(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
@@ -132,12 +127,7 @@ class CampaignServiceTests(TestCase):
 
         result = activate_campaign(self.connection, "c1")
         self.assertEqual(result["status"], "active")
-        mock_client.update_entity.assert_called_once_with(
-            ad_account_id="act_1",
-            entity_id="c1",
-            entity_type="campaign",
-            status="ACTIVE",
-        )
+        mock_client.update_campaign.assert_called_once_with("c1", {"status": "ACTIVE"})
 
 
 class CampaignApiTests(TestCase):

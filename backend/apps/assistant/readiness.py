@@ -25,9 +25,9 @@ def assess_connection_readiness(connection: MetaConnection) -> dict[str, Any]:
     if not connection.connected or not (connection.access_token or "").strip():
         blockers.append("Meta account is not connected. Connect via Settings → Facebook OAuth.")
 
-    if not connection.has_ads_mcp_management:
+    if not connection.can_write_ads:
         blockers.append(
-            "Token is missing ads_mcp_management scope. Reconnect with the Ads MCP use case enabled."
+            "Token is missing ads_management scope. Reconnect Facebook with Marketing API access."
         )
 
     ad_account_id = normalize_ad_account_id(connection.ad_account_id)

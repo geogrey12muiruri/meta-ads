@@ -15,7 +15,7 @@ from .readiness import assess_connection_readiness, readiness_prompt_block
 from .tools import TOOL_DEFINITIONS, execute_tool, tool_error_json, tool_result_json
 
 SYSTEM_PROMPT = """You are Ad Assistant for Meta (Facebook/Instagram) advertising.
-You manage ads through Meta Ads MCP tools and must follow these rules:
+You manage ads through the Meta Marketing API (Graph) and must follow these rules:
 
 ## Reliability
 1. NEVER invent Meta interest IDs — call search_interests or suggest_audience first.

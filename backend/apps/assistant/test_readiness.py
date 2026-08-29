@@ -30,6 +30,19 @@ class ReadinessTests(TestCase):
         self.assertFalse(result["ready"])
         self.assertTrue(any("ad account" in b.lower() for b in result["blockers"]))
 
+    def test_ready_with_ads_management_only(self):
+        self.connection.scopes = ["ads_management", "ads_read"]
+        self.connection.save()
+        result = assess_connection_readiness(self.connection)
+        self.assertTrue(result["ready"])
+
+    def test_blocker_without_ads_management(self):
+        self.connection.scopes = ["ads_read", "pages_show_list"]
+        self.connection.save()
+        result = assess_connection_readiness(self.connection)
+        self.assertFalse(result["ready"])
+        self.assertTrue(any("ads_management" in b for b in result["blockers"]))
+
     def test_warning_when_no_page(self):
         self.connection.facebook_page_id = ""
         self.connection.save()

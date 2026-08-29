@@ -8,6 +8,7 @@ from apps.campaigns.services import CampaignServiceError
 from apps.mcp_client import MetaAdsMCPAuthError, MetaAdsMCPError
 
 from .interests import InterestSearchError
+from apps.meta_graph import MetaGraphAuthError, MetaGraphError
 
 
 class ToolExecutionError(CampaignServiceError):
@@ -55,6 +56,15 @@ def map_tool_exception(exc: Exception) -> ToolExecutionError:
             code="meta_auth",
             recoverable=False,
         )
+    if isinstance(exc, MetaGraphAuthError):
+        return ToolExecutionError(
+            "Meta Graph API rejected the access token. Reconnect Facebook in Settings.",
+            status=401,
+            code="meta_auth",
+            recoverable=False,
+        )
+    if isinstance(exc, MetaGraphError):
+        return ToolExecutionError(str(exc), status=502, code="graph_error")
     if isinstance(exc, MetaAdsMCPError):
         return ToolExecutionError(str(exc), status=502, code="mcp_error")
     if isinstance(exc, KeyError):

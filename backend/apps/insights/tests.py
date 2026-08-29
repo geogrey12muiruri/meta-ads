@@ -39,8 +39,8 @@ class InsightsServiceTests(TestCase):
             scopes=["ads_mcp_management", "ads_read"],
         )
 
-    @patch("apps.insights.services._client_for")
-    def test_get_dashboard_metrics(self, mock_client_for):
+    @patch("apps.insights.services.MetaGraphClient")
+    def test_get_dashboard_metrics(self, mock_client_cls):
         mock_client = MagicMock()
         mock_client.__enter__.return_value = mock_client
         mock_client.get_insights.return_value = {
@@ -52,7 +52,7 @@ class InsightsServiceTests(TestCase):
                 }
             ]
         }
-        mock_client_for.return_value = mock_client
+        mock_client_cls.return_value = mock_client
 
         metrics = get_dashboard_metrics(self.connection, range_days=7)
         self.assertEqual(metrics["spend"], 200.0)

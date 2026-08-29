@@ -6,11 +6,12 @@ from typing import Any
 
 from apps.accounts.models import MetaConnection
 from apps.accounts.oauth import normalize_ad_account_id
-from apps.mcp_client import MetaAdsMCPClient
+from apps.meta_graph import MetaGraphClient
+from apps.meta_graph.payloads import build_graph_ad_set_payload, build_graph_campaign_payload
 
 from .audience import suggest_audience
 from .errors import ToolExecutionError
-from .mcp_builder import build_ad_set_payload, build_campaign_payload, require_fields
+from .mcp_builder import require_fields
 
 _DEFAULT_OBJECTIVES = {
     "OUTCOME_SALES": "OFFSITE_CONVERSIONS",
@@ -26,8 +27,8 @@ def infer_optimization_goal(objective: str) -> str:
     return _DEFAULT_OBJECTIVES.get(objective, "LINK_CLICKS")
 
 
-def extract_mcp_entity_id(result: Any, *keys: str) -> str:
-    """Pull an entity id from common MCP / Graph response shapes."""
+def extract_entity_id(result: Any, *keys: str) -> str:
+    """Pull an entity id from Graph API or legacy MCP response shapes."""
     lookup = keys or ("id", "campaign_id", "ad_set_id")
     if not isinstance(result, dict):
         return ""
@@ -38,7 +39,7 @@ def extract_mcp_entity_id(result: Any, *keys: str) -> str:
     for nested_key in ("data", "campaign", "ad_set", "adset"):
         nested = result.get(nested_key)
         if isinstance(nested, dict):
-            found = extract_mcp_entity_id(nested, *lookup)
+            found = extract_entity_id(nested, *lookup)
             if found:
                 return found
     return ""
@@ -121,24 +122,20 @@ def create_local_campaign(
         "objective": objective,
         **budget,
     }
-    campaign_payload = build_campaign_payload(
-        ad_account_id=ad_account_id,
-        arguments=campaign_args,
-    )
+    campaign_payload = build_graph_campaign_payload(campaign_args)
 
-    with MetaAdsMCPClient(token) as client:
-        campaign_result = client.create_campaign(campaign_payload)
-        campaign_id = extract_mcp_entity_id(campaign_result, "id", "campaign_id")
+    with MetaGraphClient(token) as client:
+        campaign_result = client.create_campaign(ad_account_id, campaign_payload)
+        campaign_id = extract_entity_id(campaign_result, "id", "campaign_id")
         if not campaign_id:
             raise ToolExecutionError(
-                "Campaign was created but no id was returned from Meta MCP.",
+                "Campaign was created but no id was returned from Meta Graph API.",
                 status=502,
                 code="missing_campaign_id",
                 details={"campaign_result": campaign_result},
             )
 
-        ad_set_payload = build_ad_set_payload(
-            ad_account_id=ad_account_id,
+        ad_set_payload = build_graph_ad_set_payload(
             connection=connection,
             arguments={
                 "campaign_id": campaign_id,
@@ -148,12 +145,12 @@ def create_local_campaign(
                 "targeting": audience["targeting"],
             },
         )
-        ad_set_result = client.call_tool("ads_create_ad_set", ad_set_payload)
+        ad_set_result = client.create_ad_set(ad_account_id, ad_set_payload)
 
-    ad_set_id = extract_mcp_entity_id(ad_set_result, "id", "ad_set_id")
+    ad_set_id = extract_entity_id(ad_set_result, "id", "ad_set_id")
     if not ad_set_id:
         raise ToolExecutionError(
-            "Ad set was created but no id was returned from Meta MCP.",
+            "Ad set was created but no id was returned from Meta Graph API.",
             status=502,
             code="missing_ad_set_id",
             details={
@@ -164,18 +161,19 @@ def create_local_campaign(
 
     return {
         "ok": True,
+        "api": "graph",
         "summary": audience.get("summary"),
         "campaign": {
             "id": campaign_id,
             "name": campaign_name,
             "objective": objective,
-            "status": extract_mcp_entity_id(campaign_result, "status") or "PAUSED",
+            "status": extract_entity_id(campaign_result, "status") or "PAUSED",
             "budget": budget,
         },
         "ad_set": {
             "id": ad_set_id,
             "name": ad_set_name,
-            "status": extract_mcp_entity_id(ad_set_result, "status") or "PAUSED",
+            "status": extract_entity_id(ad_set_result, "status") or "PAUSED",
         },
         "audience": {
             "summary": audience.get("summary"),
@@ -184,3 +182,7 @@ def create_local_campaign(
             "demographics": audience.get("demographics"),
         },
     }
+
+
+# Backward-compatible alias
+extract_mcp_entity_id = extract_entity_id

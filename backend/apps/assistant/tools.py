@@ -14,13 +14,14 @@ from apps.campaigns.services import (
     pause_campaign,
 )
 from apps.insights.services import get_dashboard_metrics
-from apps.mcp_client import MetaAdsMCPAuthError, MetaAdsMCPClient, MetaAdsMCPError
 
 from .audience import suggest_audience
 from .errors import ToolExecutionError, map_tool_exception
 from .formatting import format_tool_payload
 from .interests import search_ad_interests
-from .mcp_builder import build_ad_set_payload, build_campaign_payload, require_fields
+from apps.meta_graph import MetaGraphClient
+from apps.meta_graph.payloads import build_graph_ad_set_payload, build_graph_campaign_payload
+from .mcp_builder import require_fields
 from .playbook import create_local_campaign
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -220,9 +221,9 @@ _WRITE_TOOLS = frozenset({"create_campaign", "create_ad_set", "create_local_camp
 def _require_connection(connection: MetaConnection) -> str:
     if not connection.connected or not connection.access_token:
         raise ToolExecutionError("Meta account is not connected", status=400, code="not_connected")
-    if not connection.has_ads_mcp_management:
+    if not connection.can_write_ads:
         raise ToolExecutionError(
-            "Missing ads_mcp_management scope",
+            "Missing ads_management scope (Marketing API). Reconnect Facebook in Settings.",
             status=403,
             code="missing_scope",
         )
@@ -298,18 +299,14 @@ def _execute_tool(
         return create_local_campaign(connection, arguments, access_token=token)
 
     if name == "create_campaign":
-        payload = build_campaign_payload(ad_account_id=ad_account_id, arguments=arguments)
-        with MetaAdsMCPClient(token) as client:
-            return client.create_campaign(payload)
+        payload = build_graph_campaign_payload(arguments)
+        with MetaGraphClient(token) as client:
+            return client.create_campaign(ad_account_id, payload)
 
     if name == "create_ad_set":
-        payload = build_ad_set_payload(
-            ad_account_id=ad_account_id,
-            connection=connection,
-            arguments=arguments,
-        )
-        with MetaAdsMCPClient(token) as client:
-            return client.call_tool("ads_create_ad_set", payload)
+        payload = build_graph_ad_set_payload(connection=connection, arguments=arguments)
+        with MetaGraphClient(token) as client:
+            return client.create_ad_set(ad_account_id, payload)
 
     if name == "pause_campaign":
         require_fields(arguments, "campaign_id")
