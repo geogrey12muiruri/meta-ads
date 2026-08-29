@@ -17,6 +17,7 @@ from apps.insights.services import get_dashboard_metrics
 from apps.mcp_client import MetaAdsMCPAuthError, MetaAdsMCPClient, MetaAdsMCPError
 
 from .audience import suggest_audience
+from .campaigns import normalize_special_ad_categories
 from .interests import InterestSearchError, search_ad_interests
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -93,11 +94,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     "daily_budget_cents": {
                         "type": "integer",
-                        "description": "Optional CBO daily budget in cents",
+                        "description": "Optional CBO daily budget in account currency minor units (cents)",
                     },
-                    "special_ad_categories": {
-                        "type": "array",
-                        "items": {"type": "string"},
+                    "lifetime_budget_cents": {
+                        "type": "integer",
+                        "description": "Optional CBO lifetime budget in account currency minor units (cents)",
+                    },
+                    "run_days": {
+                        "type": "integer",
+                        "description": "Optional schedule length in days (used with lifetime budget)",
                     },
                 },
                 "required": ["campaign_name", "objective"],
@@ -200,15 +205,26 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
 
     if name == "create_campaign":
         _require_connection(connection)
+        lifetime_budget = arguments.get("lifetime_budget_cents")
+        daily_budget = arguments.get("daily_budget_cents")
+        run_days = int(arguments.get("run_days") or 0)
+        if not lifetime_budget and daily_budget and run_days > 0:
+            lifetime_budget = int(daily_budget) * run_days
+
         payload: dict[str, Any] = {
             "ad_account_id": ad_account_id,
             "campaign_name": arguments["campaign_name"],
             "objective": arguments["objective"],
             "buying_type": "AUCTION",
-            "special_ad_categories": arguments.get("special_ad_categories") or [],
+            "special_ad_categories": normalize_special_ad_categories(
+                arguments.get("special_ad_categories")
+            ),
+            "is_adset_budget_sharing_enabled": False,
         }
-        if arguments.get("daily_budget_cents"):
-            payload["campaign_daily_budget"] = int(arguments["daily_budget_cents"])
+        if daily_budget and not lifetime_budget:
+            payload["campaign_daily_budget"] = int(daily_budget)
+        if lifetime_budget:
+            payload["campaign_lifetime_budget"] = int(lifetime_budget)
         try:
             with MetaAdsMCPClient(token) as client:
                 return client.create_campaign(payload)

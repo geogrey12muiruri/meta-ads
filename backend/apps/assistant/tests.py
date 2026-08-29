@@ -6,12 +6,19 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import MetaConnection, Workspace
 from apps.assistant.agent import run_assistant
+from apps.assistant.campaigns import normalize_special_ad_categories
 from apps.assistant.interests import build_flexible_spec, resolve_interest_keywords
 from apps.assistant.tools import execute_tool
 from apps.campaigns.services import CampaignServiceError
 
 
 class InterestHelperTests(SimpleTestCase):
+    def test_normalize_special_ad_categories_json_string(self):
+        self.assertEqual(normalize_special_ad_categories([]), "[]")
+        self.assertEqual(normalize_special_ad_categories(["HOUSING"]), '["HOUSING"]')
+        self.assertEqual(normalize_special_ad_categories("no special"), "[]")
+        self.assertEqual(normalize_special_ad_categories('["EMPLOYMENT"]'), '["EMPLOYMENT"]')
+
     def test_build_flexible_spec(self):
         spec = build_flexible_spec(
             [{"id": "6003139266461", "name": "Tourism"}, {"id": "", "name": "bad"}]
@@ -84,7 +91,30 @@ class AssistantToolTests(TestCase):
         payload = mock_client.create_campaign.call_args[0][0]
         self.assertEqual(payload["campaign_name"], "Safari Lodge")
         self.assertEqual(payload["campaign_daily_budget"], 50000)
+        self.assertEqual(payload["special_ad_categories"], "[]")
+        self.assertEqual(payload["is_adset_budget_sharing_enabled"], False)
         self.assertEqual(payload["ad_account_id"], "act_1")
+
+    @patch("apps.assistant.tools.MetaAdsMCPClient")
+    def test_create_campaign_lifetime_budget_from_run_days(self, mock_client_cls):
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.create_campaign.return_value = {"id": "121", "status": "PAUSED"}
+        mock_client_cls.return_value = mock_client
+
+        execute_tool(
+            self.connection,
+            "create_campaign",
+            {
+                "campaign_name": "omar-campaign-1",
+                "objective": "OUTCOME_SALES",
+                "daily_budget_cents": 70000,
+                "run_days": 10,
+            },
+        )
+        payload = mock_client.create_campaign.call_args[0][0]
+        self.assertEqual(payload["campaign_lifetime_budget"], 700000)
+        self.assertNotIn("campaign_daily_budget", payload)
 
     @patch("apps.assistant.tools.MetaAdsMCPClient")
     def test_create_ad_set_with_interest_ids(self, mock_client_cls):
