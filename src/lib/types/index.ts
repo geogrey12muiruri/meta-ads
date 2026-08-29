@@ -59,6 +59,10 @@ export interface Creative {
   results: number;
   ctr: number;
   campaignIds: string[];
+  /** Present on creatives loaded from Meta; absent in the demo catalog. */
+  thumbnailUrl?: string;
+  pageId?: string;
+  objectType?: string;
 }
 
 export interface Audience {

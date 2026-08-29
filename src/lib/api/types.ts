@@ -1,6 +1,7 @@
 import type {
   Campaign,
   CampaignStatus,
+  Creative,
   PerformanceDataPoint,
   DashboardMetrics,
   ToolTraceItem,
@@ -68,6 +69,43 @@ export interface AssistantHistoryItem {
 
 export interface CampaignListResponse {
   results: Campaign[];
+}
+
+export interface CreativeListResponse {
+  results: Creative[];
+}
+
+/** An ad set a creative can be published into. */
+export interface PublishTarget {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  optimizationGoal: string;
+  destinationType: string;
+  campaignId: string;
+  campaignName: string;
+  campaignObjective: string;
+}
+
+export interface PublishTargetListResponse {
+  results: PublishTarget[];
+}
+
+export interface PublishCreativeRequest {
+  creative_id: string;
+  ad_set_id: string;
+  ad_name?: string;
+  activate?: boolean;
+}
+
+/** Result of POST /api/creatives/workspaces/{id}/publish/. */
+export interface PublishedAd {
+  id: string;
+  name: string;
+  status: CampaignStatus;
+  creativeId: string;
+  adSetId: string;
+  activated: boolean;
 }
 
 /** Result of POST pause/activate — MCP updates status only. */

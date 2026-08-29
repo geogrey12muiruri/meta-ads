@@ -5,23 +5,34 @@ import {
   getMetaConnection,
   getPerformanceSeries,
   listCampaigns,
+  listCreatives,
+  listPublishTargets,
   listWorkspaces,
   pauseCampaign,
+  publishCreative,
   startMetaOAuth,
   suggestAudience,
   syncMetaFromEnv,
 } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/http";
-import type { AudienceSuggestResponse, CampaignStatusUpdate } from "@/lib/api/types";
+import type {
+  AudienceSuggestResponse,
+  CampaignStatusUpdate,
+  PublishCreativeRequest,
+  PublishedAd,
+  PublishTarget,
+} from "@/lib/api/types";
 import { mapMetaConnection, mapWorkspace } from "@/lib/api/mappers";
 import { getWorkspaceId } from "@/lib/api/workspace";
 import {
   metaConnection as mockMetaConnection,
   workspace as mockWorkspace,
 } from "@/lib/mock/assistant";
+import { creatives as mockCreatives } from "@/lib/mock/creatives";
 import { mockAdsProvider } from "@/lib/providers";
 import type {
   Campaign,
+  Creative,
   DashboardMetrics,
   MetaConnection,
   PerformanceDataPoint,
@@ -85,6 +96,27 @@ export async function updateCampaignStatus(
   return action === "pause"
     ? pauseCampaign(workspaceId, campaignId)
     : activateCampaign(workspaceId, campaignId);
+}
+
+export function fetchCreatives(): Promise<WithSource<Creative[]>> {
+  return withMockFallback(
+    async () => listCreatives(await getWorkspaceId()),
+    () => mockCreatives
+  );
+}
+
+/** Ad sets awaiting a creative. Empty rather than mocked, so publishing never targets a fake id. */
+export function fetchPublishTargets(): Promise<WithSource<PublishTarget[]>> {
+  return withMockFallback(
+    async () => listPublishTargets(await getWorkspaceId()),
+    () => []
+  );
+}
+
+export async function publishCreativeToAdSet(
+  body: PublishCreativeRequest
+): Promise<PublishedAd> {
+  return publishCreative(await getWorkspaceId(), body);
 }
 
 export interface DashboardData {

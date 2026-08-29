@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetWorkspaceIdCache } from "@/lib/api/workspace";
-import { fetchCampaigns, fetchCampaign, fetchDashboard, fetchWorkspaceSettings, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, fetchAudienceSuggestion, toCampaignComparison, withMockFallback } from "./live";
+import { fetchCampaigns, fetchCampaign, fetchCreatives, fetchDashboard, fetchPublishTargets, fetchWorkspaceSettings, publishCreativeToAdSet, updateCampaignStatus, beginMetaOAuth, connectMetaFromEnv, fetchAudienceSuggestion, toCampaignComparison, withMockFallback } from "./live";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -53,6 +53,71 @@ describe("fetchCampaigns", () => {
     const result = await fetchCampaigns();
     expect(result.live).toBe(false);
     expect(result.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe("fetchCreatives", () => {
+  it("returns live creatives from the backend", async () => {
+    const creative = { id: "c1", name: "Curtains WhatsApp Creative" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ results: [creative] })));
+
+    const result = await fetchCreatives();
+    expect(result.live).toBe(true);
+    expect(result.data).toEqual([creative]);
+  });
+
+  it("falls back to the demo catalog when the backend errors", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ detail: "nope" }, 403)));
+
+    const result = await fetchCreatives();
+    expect(result.live).toBe(false);
+    expect(result.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe("fetchPublishTargets", () => {
+  it("returns an empty list rather than fake ad sets when offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
+
+    const result = await fetchPublishTargets();
+    expect(result.live).toBe(false);
+    expect(result.data).toEqual([]);
+  });
+});
+
+describe("publishCreativeToAdSet", () => {
+  it("posts the creative and ad set to the publish endpoint", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ id: "ad_1", status: "paused" }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ad = await publishCreativeToAdSet({
+      creative_id: "c1",
+      ad_set_id: "a1",
+      activate: true,
+    });
+
+    expect(ad.id).toBe("ad_1");
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect(String(url)).toContain("/api/creatives/workspaces/1/publish/");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({
+      creative_id: "c1",
+      ad_set_id: "a1",
+      activate: true,
+    });
+  });
+
+  it("propagates backend errors so the panel can show them", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse({ detail: "Creative is not compatible" }, 502))
+    );
+
+    await expect(
+      publishCreativeToAdSet({ creative_id: "c1", ad_set_id: "a1" })
+    ).rejects.toThrow(/not compatible/);
   });
 });
 

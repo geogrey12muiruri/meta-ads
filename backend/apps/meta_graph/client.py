@@ -25,6 +25,31 @@ _DEFAULT_CAMPAIGN_FIELDS = [
     "spend",
 ]
 
+_DEFAULT_CREATIVE_FIELDS = [
+    "id",
+    "name",
+    "status",
+    "title",
+    "body",
+    "image_url",
+    "thumbnail_url",
+    "call_to_action_type",
+    "object_story_spec",
+    "effective_object_story_id",
+    "object_type",
+]
+
+_DEFAULT_AD_SET_FIELDS = [
+    "id",
+    "name",
+    "status",
+    "effective_status",
+    "optimization_goal",
+    "destination_type",
+    "campaign_id",
+    "campaign{id,name,objective,status}",
+]
+
 
 class MetaGraphClient:
     """Thin wrapper around graph.facebook.com Marketing API endpoints."""
@@ -122,6 +147,47 @@ class MetaGraphClient:
 
     def update_campaign(self, campaign_id: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", str(campaign_id), data=fields)
+
+    def list_ad_creatives(
+        self,
+        ad_account_id: str,
+        *,
+        fields: list[str] | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        act = normalize_ad_account_id(ad_account_id)
+        return self._request(
+            "GET",
+            f"{act}/adcreatives",
+            params={
+                "fields": ",".join(fields or _DEFAULT_CREATIVE_FIELDS),
+                "limit": limit,
+            },
+        )
+
+    def list_ad_sets(
+        self,
+        ad_account_id: str,
+        *,
+        fields: list[str] | None = None,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        act = normalize_ad_account_id(ad_account_id)
+        return self._request(
+            "GET",
+            f"{act}/adsets",
+            params={
+                "fields": ",".join(fields or _DEFAULT_AD_SET_FIELDS),
+                "limit": limit,
+            },
+        )
+
+    def create_ad(self, ad_account_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        act = normalize_ad_account_id(ad_account_id)
+        return self._request("POST", f"{act}/ads", data=payload)
+
+    def update_ad_set(self, ad_set_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", str(ad_set_id), data=fields)
 
     def get_insights(
         self,

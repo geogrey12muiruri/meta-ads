@@ -1,12 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Search, Sparkles } from "lucide-react";
 import { CreativeCard } from "@/components/creatives/CreativeCard";
-import { creatives as allCreatives } from "@/lib/mock/creatives";
-import { Input } from "@/components/ui/input";
+import { PublishCreativePanel } from "@/components/creatives/PublishCreativePanel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { useLiveData } from "@/hooks/useLiveData";
+import { fetchCreatives, fetchPublishTargets } from "@/lib/data/live";
+import { creatives as demoCreatives } from "@/lib/mock/creatives";
+import type { PublishTarget } from "@/lib/api/types";
+
+const NO_TARGETS: PublishTarget[] = [];
 
 export default function CreativesPage() {
   const [search, setSearch] = useState("");
@@ -14,9 +20,16 @@ export default function CreativesPage() {
   const [aiPrompt, setAiPrompt] = useState("");
   const [mockResponse, setMockResponse] = useState<string | null>(null);
 
-  const filtered = allCreatives.filter((c) =>
+  const { data: creatives, live } = useLiveData(fetchCreatives, demoCreatives);
+  const { data: targets, live: targetsLive } = useLiveData(
+    fetchPublishTargets,
+    NO_TARGETS
+  );
+
+  const filtered = creatives.filter((c) =>
     c.name.toLowerCase().includes(search.toLowerCase())
   );
+  const selected = creatives.find((c) => c.id === selectedId) ?? null;
 
   const handleAiAction = (action: string) => {
     setMockResponse(
@@ -27,9 +40,12 @@ export default function CreativesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Creative Studio</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Creative Studio</h1>
+          {!live && <Badge variant="secondary">Demo data</Badge>}
+        </div>
         <p className="text-muted-foreground">
-          Manage and generate ad creatives for your campaigns.
+          Pick a creative from your Meta ad account and publish it into an ad set.
         </p>
       </div>
 
@@ -69,16 +85,35 @@ export default function CreativesPage() {
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {filtered.map((creative) => (
-          <CreativeCard
-            key={creative.id}
-            creative={creative}
-            selected={selectedId === creative.id}
-            onSelect={() => setSelectedId(creative.id)}
-          />
-        ))}
-      </div>
+      {live && creatives.length === 0 ? (
+        <div className="rounded-xl border border-dashed p-6">
+          <p className="text-sm font-medium">No creatives in this ad account</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Build one in Meta Ads Manager and it will appear here, ready to publish
+            into any ad set.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((creative) => (
+            <CreativeCard
+              key={creative.id}
+              creative={creative}
+              selected={selectedId === creative.id}
+              onSelect={() => setSelectedId(creative.id)}
+            />
+          ))}
+        </div>
+      )}
+
+      {selected && (
+        <PublishCreativePanel
+          key={selected.id}
+          creative={selected}
+          targets={targets}
+          targetsLive={targetsLive}
+        />
+      )}
     </div>
   );
 }

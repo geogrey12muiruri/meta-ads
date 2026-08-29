@@ -1,4 +1,4 @@
-import type { Campaign } from "@/lib/types";
+import type { Campaign, Creative } from "@/lib/types";
 import { apiFetch } from "./http";
 import type {
   AssistantChatResponse,
@@ -8,10 +8,15 @@ import type {
   BackendWorkspace,
   CampaignListResponse,
   CampaignStatusUpdate,
+  CreativeListResponse,
   DashboardMetricsResponse,
   InterestSearchResponse,
   MetaOAuthStartResponse,
   PerformanceSeriesResponse,
+  PublishCreativeRequest,
+  PublishedAd,
+  PublishTarget,
+  PublishTargetListResponse,
 } from "./types";
 
 export function listWorkspaces(): Promise<BackendWorkspace[]> {
@@ -47,6 +52,29 @@ export function pauseCampaign(workspaceId: number, campaignId: string): Promise<
 
 export function activateCampaign(workspaceId: number, campaignId: string): Promise<CampaignStatusUpdate> {
   return apiFetch(`/api/campaigns/workspaces/${workspaceId}/${campaignId}/activate/`, { method: "POST" });
+}
+
+export async function listCreatives(workspaceId: number): Promise<Creative[]> {
+  const data = await apiFetch<CreativeListResponse>(`/api/creatives/workspaces/${workspaceId}/`);
+  return data.results;
+}
+
+/** Ad sets the selected creative can be published into. */
+export async function listPublishTargets(workspaceId: number): Promise<PublishTarget[]> {
+  const data = await apiFetch<PublishTargetListResponse>(
+    `/api/creatives/workspaces/${workspaceId}/ad-sets/`
+  );
+  return data.results;
+}
+
+export function publishCreative(
+  workspaceId: number,
+  body: PublishCreativeRequest
+): Promise<PublishedAd> {
+  return apiFetch(`/api/creatives/workspaces/${workspaceId}/publish/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export function getDashboardMetrics(workspaceId: number, range: number): Promise<DashboardMetricsResponse> {

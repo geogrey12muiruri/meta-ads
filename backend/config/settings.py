@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "apps.mcp_client",
     "apps.meta_graph",
     "apps.campaigns",
+    "apps.creatives",
     "apps.insights",
     "apps.assistant",
 ]
