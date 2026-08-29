@@ -86,8 +86,9 @@ class MetaGraphClient:
 
         if response.status_code >= 400 or "error" in body:
             err = body.get("error", {})
+            message = err.get("error_user_msg") or err.get("message") or f"Graph HTTP {response.status_code}"
             raise MetaGraphError(
-                err.get("message") or f"Graph HTTP {response.status_code}",
+                message,
                 code=err.get("code"),
                 raw=err,
             )

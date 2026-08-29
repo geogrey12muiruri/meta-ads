@@ -6,9 +6,16 @@ from typing import Any
 
 from apps.accounts.models import MetaConnection
 
-from apps.assistant.campaigns import campaign_schedule, normalize_special_ad_categories
+from apps.assistant.campaigns import graph_campaign_schedule, normalize_special_ad_categories
 from apps.assistant.mcp_builder import require_fields
 from apps.assistant.mcp_payload import deserialize_mcp_json_dict
+
+
+def prepare_graph_targeting(targeting: dict[str, Any]) -> dict[str, Any]:
+    """Strip fields that Graph ad set targeting rejects or handles differently."""
+    cleaned = dict(targeting)
+    cleaned.pop("targeting_automation", None)
+    return cleaned
 
 
 def _special_ad_categories_list(value: Any) -> list[str]:
@@ -38,7 +45,7 @@ def build_graph_campaign_payload(arguments: dict[str, Any]) -> dict[str, Any]:
             arguments.get("special_ad_categories")
         ),
     }
-    payload.update(campaign_schedule(run_days))
+    payload.update(graph_campaign_schedule(run_days))
 
     if daily_budget and not lifetime_budget:
         payload["daily_budget"] = int(daily_budget)
@@ -63,7 +70,9 @@ def build_graph_ad_set_payload(
         "targeting",
     )
 
-    targeting = deserialize_mcp_json_dict(arguments.get("targeting"))
+    targeting = prepare_graph_targeting(
+        deserialize_mcp_json_dict(arguments.get("targeting"))
+    )
     for block in targeting.get("flexible_spec") or []:
         for interest in block.get("interests") or []:
             if not interest.get("id"):
@@ -78,6 +87,7 @@ def build_graph_ad_set_payload(
         "optimization_goal": arguments["optimization_goal"],
         "targeting": targeting,
         "status": "PAUSED",
+        "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     }
 
     if arguments.get("daily_budget_cents"):

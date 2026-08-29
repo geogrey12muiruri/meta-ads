@@ -40,6 +40,9 @@ class GraphPayloadTests(SimpleTestCase):
         self.assertEqual(payload["lifetime_budget"], 700000)
         self.assertEqual(payload["special_ad_categories"], [])
         self.assertEqual(payload["status"], "PAUSED")
+        self.assertIn("start_time", payload)
+        self.assertIn("stop_time", payload)
+        self.assertNotIn("campaign_start_time", payload)
 
 
 @override_settings(META_GRAPH_BASE="https://graph.example.test/v22.0")

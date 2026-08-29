@@ -53,3 +53,14 @@ def campaign_schedule(run_days: int) -> dict[str, str]:
         "campaign_start_time": start.isoformat().replace("+00:00", "Z"),
         "campaign_stop_time": stop.isoformat().replace("+00:00", "Z"),
     }
+
+
+def graph_campaign_schedule(run_days: int) -> dict[str, str]:
+    """Marketing API campaign schedule fields (not MCP names)."""
+    schedule = campaign_schedule(run_days)
+    mapped: dict[str, str] = {}
+    if schedule.get("campaign_start_time"):
+        mapped["start_time"] = schedule["campaign_start_time"]
+    if schedule.get("campaign_stop_time"):
+        mapped["stop_time"] = schedule["campaign_stop_time"]
+    return mapped

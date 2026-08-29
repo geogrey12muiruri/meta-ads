@@ -64,7 +64,8 @@ def map_tool_exception(exc: Exception) -> ToolExecutionError:
             recoverable=False,
         )
     if isinstance(exc, MetaGraphError):
-        return ToolExecutionError(str(exc), status=502, code="graph_error")
+        details = {"graph_error": exc.raw} if exc.raw else {}
+        return ToolExecutionError(str(exc), status=502, code="graph_error", details=details)
     if isinstance(exc, MetaAdsMCPError):
         return ToolExecutionError(str(exc), status=502, code="mcp_error")
     if isinstance(exc, KeyError):
