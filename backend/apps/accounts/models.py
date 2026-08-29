@@ -40,6 +40,8 @@ class MetaConnection(models.Model):
     access_token = models.TextField(blank=True)
     token_expires_at = models.DateTimeField(null=True, blank=True)
     ad_account_id = models.CharField(max_length=64, blank=True)
+    ad_account_name = models.CharField(max_length=255, blank=True)
+    ad_account_currency = models.CharField(max_length=8, blank=True)
     facebook_page_id = models.CharField(max_length=64, blank=True)
     facebook_page_name = models.CharField(max_length=255, blank=True)
     instagram_account_id = models.CharField(max_length=64, blank=True)

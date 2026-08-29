@@ -23,6 +23,8 @@ def apply_discovery(connection: MetaConnection, access_token: str, *, persist_en
 
     connection.mark_connected(access_token=access_token, scopes=scopes)
     connection.ad_account_id = assets.get("ad_account_id") or connection.ad_account_id
+    connection.ad_account_name = assets.get("ad_account_name") or ""
+    connection.ad_account_currency = assets.get("ad_account_currency") or ""
     connection.facebook_page_id = assets.get("facebook_page_id") or ""
     connection.facebook_page_name = assets.get("facebook_page_name") or ""
     connection.instagram_account_id = assets.get("instagram_account_id") or ""
@@ -38,6 +40,8 @@ def apply_discovery(connection: MetaConnection, access_token: str, *, persist_en
         "workspace_id": connection.workspace_id,
         "connected": connection.connected,
         "ad_account_id": connection.ad_account_id,
+        "ad_account_name": connection.ad_account_name,
+        "ad_account_currency": connection.ad_account_currency,
         "facebook_page_id": connection.facebook_page_id,
         "facebook_page_name": connection.facebook_page_name,
         "instagram_account_id": connection.instagram_account_id,

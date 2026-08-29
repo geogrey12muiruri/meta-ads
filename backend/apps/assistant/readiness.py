@@ -56,17 +56,24 @@ def assess_connection_readiness(connection: MetaConnection) -> dict[str, Any]:
     if not settings.OPENAI_API_KEY:
         blockers.append("OPENAI_API_KEY is not configured on the server.")
 
+    currency = (connection.ad_account_currency or "").strip().upper()
+    budget_note = (
+        f"Budget tool fields are in {currency} minor units "
+        f"(e.g. 7000 {currency or 'account currency'} → 700000)."
+        if currency
+        else "Budget tool fields are in account currency minor units (e.g. 7000 KES → 700000)."
+    )
+
     context = {
         "ad_account_id": ad_account_id or None,
-        "ad_account_name": getattr(connection, "ad_account_name", "") or None,
+        "ad_account_name": connection.ad_account_name or None,
+        "ad_account_currency": currency or None,
         "facebook_page_id": connection.facebook_page_id or None,
         "facebook_page_name": connection.facebook_page_name or None,
         "instagram_account_id": connection.instagram_account_id or None,
         "pixel_id": connection.pixel_id or None,
         "scopes": list(connection.scopes or []),
-        "budget_note": (
-            "Budget tool fields are in account currency minor units (e.g. 7000 KES → 700000)."
-        ),
+        "budget_note": budget_note,
     }
 
     return {
@@ -83,6 +90,7 @@ def readiness_prompt_block(readiness: dict[str, Any]) -> str:
     lines = [
         "Connected workspace context (use automatically; never ask the user for these):",
         f"- ad_account_id: {ctx.get('ad_account_id') or 'MISSING'}",
+        f"- ad_account_currency: {ctx.get('ad_account_currency') or 'unknown'}",
         f"- facebook_page_id: {ctx.get('facebook_page_id') or 'none'}",
         f"- pixel_id: {ctx.get('pixel_id') or 'none'}",
         f"- {ctx.get('budget_note')}",

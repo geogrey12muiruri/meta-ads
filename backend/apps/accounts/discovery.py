@@ -134,6 +134,7 @@ def discover_assets(access_token: str) -> dict[str, Any]:
         )
     )
     ad_account_name = primary_account.get("ad_account_name") or primary_account.get("name") or ""
+    ad_account_currency = str(primary_account.get("currency") or "").upper()
 
     primary_page = pages[0] if pages else {}
     page_id = str(primary_page.get("id") or "")
@@ -151,6 +152,7 @@ def discover_assets(access_token: str) -> dict[str, Any]:
     return {
         "ad_account_id": ad_account_id,
         "ad_account_name": ad_account_name,
+        "ad_account_currency": ad_account_currency,
         "facebook_page_id": page_id,
         "facebook_page_name": page_name,
         "instagram_account_id": ig_id,

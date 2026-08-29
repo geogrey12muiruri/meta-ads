@@ -1,13 +1,30 @@
-"""Serialize complex values for Meta Ads MCP tool calls."""
+"""Serialize Meta Ads MCP tool arguments.
+
+Meta's Ads MCP rejects nested objects for several fields and expects JSON strings
+instead (e.g. ``targeting`` must be ``'{"geo_locations":...}'``, not a dict).
+"""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
+from .campaigns import normalize_special_ad_categories
 
-def mcp_json(value: Any, *, default: str = "{}") -> str:
-    """Meta Ads MCP expects several fields as JSON strings, not objects."""
+# Tool argument keys that must be sent as JSON strings to Ads MCP.
+MCP_JSON_STRING_FIELDS: frozenset[str] = frozenset(
+    {
+        "targeting",
+        "promoted_object",
+        "budget_schedule_specs",
+        "adlabels",
+        "special_ad_categories",
+    }
+)
+
+
+def serialize_mcp_json_value(value: Any, *, default: str = "{}") -> str:
+    """Encode a Python value as a JSON string for Ads MCP tool arguments."""
     if value is None:
         return default
     if isinstance(value, str):
@@ -22,7 +39,8 @@ def mcp_json(value: Any, *, default: str = "{}") -> str:
     return json.dumps(value)
 
 
-def parse_mcp_json(value: Any) -> dict[str, Any]:
+def deserialize_mcp_json_dict(value: Any) -> dict[str, Any]:
+    """Decode an MCP JSON-string field (or dict) into a Python dict."""
     if isinstance(value, dict):
         return value
     if isinstance(value, str):
@@ -34,16 +52,20 @@ def parse_mcp_json(value: Any) -> dict[str, Any]:
     return {}
 
 
-def prepare_mcp_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
-    """Convert known complex MCP fields to JSON strings."""
+def serialize_mcp_tool_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of tool arguments with known complex fields JSON-stringified."""
     prepared = dict(arguments)
-    for key in ("targeting", "promoted_object", "budget_schedule_specs", "adlabels"):
-        if key in prepared:
-            prepared[key] = mcp_json(prepared[key])
-    if "special_ad_categories" in prepared:
-        from .campaigns import normalize_special_ad_categories
-
-        prepared["special_ad_categories"] = normalize_special_ad_categories(
-            prepared["special_ad_categories"]
-        )
+    for key in MCP_JSON_STRING_FIELDS:
+        if key not in prepared:
+            continue
+        if key == "special_ad_categories":
+            prepared[key] = normalize_special_ad_categories(prepared[key])
+        else:
+            prepared[key] = serialize_mcp_json_value(prepared[key])
     return prepared
+
+
+# Backward-compatible aliases (prefer the serialize_/deserialize_ names above).
+mcp_json = serialize_mcp_json_value
+parse_mcp_json = deserialize_mcp_json_dict
+prepare_mcp_arguments = serialize_mcp_tool_arguments

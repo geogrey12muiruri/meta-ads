@@ -12,6 +12,8 @@ from typing import Any
 import httpx
 from django.conf import settings
 
+from apps.assistant.mcp_payload import serialize_mcp_tool_arguments
+
 from .exceptions import MetaAdsMCPAuthError, MetaAdsMCPError, MetaAdsMCPTransportError
 
 # Known tool names used by Ad Assistant (subset of Ads MCP inventory)
@@ -100,9 +102,10 @@ class MetaAdsMCPClient:
         return list(result or [])
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
+        prepared = serialize_mcp_tool_arguments(arguments or {})
         result = self._rpc(
             "tools/call",
-            {"name": name, "arguments": arguments or {}},
+            {"name": name, "arguments": prepared},
         )
         return self._unwrap_tool_result(result)
 

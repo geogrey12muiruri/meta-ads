@@ -7,7 +7,7 @@ from typing import Any
 from apps.accounts.models import MetaConnection
 
 from .campaigns import campaign_schedule, normalize_special_ad_categories
-from .mcp_payload import mcp_json, parse_mcp_json
+from .mcp_payload import deserialize_mcp_json_dict, serialize_mcp_json_value
 
 
 def require_fields(arguments: dict[str, Any], *keys: str) -> None:
@@ -63,7 +63,7 @@ def build_ad_set_payload(
         "targeting",
     )
 
-    targeting = parse_mcp_json(arguments.get("targeting"))
+    targeting = deserialize_mcp_json_dict(arguments.get("targeting"))
     for block in targeting.get("flexible_spec") or []:
         for interest in block.get("interests") or []:
             if not interest.get("id"):
@@ -77,7 +77,7 @@ def build_ad_set_payload(
         "ad_set_name": arguments["ad_set_name"],
         "billing_event": arguments["billing_event"],
         "optimization_goal": arguments["optimization_goal"],
-        "targeting": mcp_json(targeting),
+        "targeting": serialize_mcp_json_value(targeting),
     }
 
     if arguments.get("daily_budget_cents"):
@@ -85,6 +85,8 @@ def build_ad_set_payload(
     if arguments.get("lifetime_budget_cents"):
         payload["lifetime_budget"] = int(arguments["lifetime_budget_cents"])
     if connection.facebook_page_id:
-        payload["promoted_object"] = mcp_json({"page_id": connection.facebook_page_id})
+        payload["promoted_object"] = serialize_mcp_json_value(
+            {"page_id": connection.facebook_page_id}
+        )
 
     return payload

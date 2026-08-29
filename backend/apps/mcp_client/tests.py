@@ -128,6 +128,37 @@ class MetaAdsMCPClientTests(SimpleTestCase):
         self.assertEqual(seen["params"]["arguments"]["fields"]["status"], "PAUSED")
         self.assertEqual(seen["params"]["arguments"]["ad_account_id"], "act_1")
 
+    def test_call_tool_serializes_json_string_fields(self):
+        seen = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content)
+            seen["arguments"] = body["params"]["arguments"]
+            return httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": body["id"],
+                    "result": {"structuredContent": {"id": "adset1"}},
+                },
+            )
+
+        with MetaAdsMCPClient("tok", transport=_mock_transport(handler)) as client:
+            client.call_tool(
+                "ads_create_ad_set",
+                {
+                    "ad_account_id": "act_1",
+                    "targeting": {"geo_locations": {"countries": ["KE"]}},
+                    "promoted_object": {"page_id": "page1"},
+                    "special_ad_categories": [],
+                },
+            )
+
+        self.assertIsInstance(seen["arguments"]["targeting"], str)
+        self.assertIn("KE", seen["arguments"]["targeting"])
+        self.assertEqual(seen["arguments"]["promoted_object"], '{"page_id": "page1"}')
+        self.assertEqual(seen["arguments"]["special_ad_categories"], "[]")
+
     def test_http_error_maps_to_transport(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(503, text="unavailable")

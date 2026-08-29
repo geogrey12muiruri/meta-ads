@@ -22,6 +22,8 @@ class MetaConnectionSerializer(serializers.ModelSerializer):
             "connected",
             "ad_account",
             "ad_account_id",
+            "ad_account_name",
+            "ad_account_currency",
             "facebook_page",
             "facebook_page_id",
             "instagram_account_id",
