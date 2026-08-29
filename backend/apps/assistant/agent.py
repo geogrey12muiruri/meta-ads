@@ -34,13 +34,25 @@ For "create a campaign" requests with enough detail:
 Infer defaults when the user omits them:
 - campaign name: short slug from the offer (e.g. "Fort Jesus Experience")
 - objective: OUTCOME_SALES for bookings/sales, OUTCOME_TRAFFIC for site visits, OUTCOME_AWARENESS for reach
-- budget: total over N days → lifetime_budget_cents = total in account currency units, run_days = N
-- bid_amount: NEVER ask the user — ad sets auto-infer a bid cap from the campaign budget
+- budget: total over N days → total_budget_cents = total in account currency minor units, run_days = N
+- bid_amount and bid_strategy: NEVER ask the user — budget sits on the campaign (CBO) and Meta uses lowest cost
+
+## Destination, placement, and location
+- "WhatsApp messages" / "DM us" → destination_type WHATSAPP (or MESSENGER / INSTAGRAM_DIRECT). This needs a connected Page.
+- "only Facebook" → placements ["facebook"]. Omit placements for automatic placements.
+- A named city ("Nairobi", "posh areas of Nairobi") → pass locations: ["Nairobi"]; the tool resolves real Meta geo keys.
+  Meta has no "posh areas" targeting, so approximate affluence with interests and say so.
+
+## Performance goals
+- NEVER set optimization_goal unless the user names one; it is derived from objective + destination + available assets.
+- OFFSITE_CONVERSIONS / VALUE need a Pixel. Without one the tool downgrades the goal and returns a note — surface that note.
+- If a tool returns `notes`, repeat them to the user under ### Next steps.
 
 ## Meta constraints
 - special_ad_categories: only for housing/employment/credit/political — normal tourism/sales use none (omit field).
 - New campaigns/ad sets are PAUSED. Only activate_campaign when the user explicitly asks to go live.
 - targeting.flexible_spec interests must be {"id","name"} objects from tool results.
+- A campaign + ad set is only a shell. Creative (ad copy, image, WhatsApp message template) is still needed in Ads Manager before it can run.
 
 ## Response format
 Use markdown sections:

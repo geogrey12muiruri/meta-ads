@@ -10,6 +10,7 @@ import { ApprovalDialog } from "@/components/ai/ApprovalDialog";
 import { AIThinkingState } from "@/components/shared/AIThinkingState";
 import { useAssistant } from "@/hooks/useAssistant";
 import { defaultCampaignPlan, suggestedPrompts } from "@/lib/mock/assistant";
+import { campaignTemplates } from "@/lib/templates/campaigns";
 import { ArrowUp, Sparkles } from "lucide-react";
 
 function AssistantContent() {
@@ -45,23 +46,53 @@ function AssistantContent() {
       <ScrollArea className="flex-1 pr-4">
         <div className="space-y-6 pb-4">
           {messages.length === 0 && !isThinking && (
-            <div className="space-y-3 rounded-xl border border-dashed p-6">
-              <p className="text-sm text-muted-foreground">
-                Try one of these to get started:
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {suggestedPrompts.map((prompt) => (
-                  <Button
-                    key={prompt}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => sendMessage(prompt)}
-                  >
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                    {prompt}
-                  </Button>
-                ))}
+            <div className="space-y-6">
+              <div className="space-y-3 rounded-xl border border-dashed p-6">
+                <p className="text-sm text-muted-foreground">
+                  Try one of these to get started:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {suggestedPrompts.map((prompt) => (
+                    <Button
+                      key={prompt}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => sendMessage(prompt)}
+                    >
+                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                      {prompt}
+                    </Button>
+                  ))}
+                </div>
               </div>
+
+              <section className="space-y-3">
+                <div className="space-y-1">
+                  <h2 className="text-sm font-semibold">Campaign templates</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Each template is a complete brief — objective, budget, audience,
+                    destination, and placement. Pick one and edit the details.
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {campaignTemplates.map((template) => (
+                    <button
+                      key={template.id}
+                      type="button"
+                      onClick={() => sendMessage(template.prompt)}
+                      className="rounded-xl border p-4 text-left transition-colors hover:border-primary hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <p className="text-sm font-medium">{template.title}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {template.description}
+                      </p>
+                      <p className="mt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        {template.meta}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </section>
             </div>
           )}
           {messages.map((message) => (

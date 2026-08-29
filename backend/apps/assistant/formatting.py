@@ -91,11 +91,24 @@ def _summarize_local_campaign(result: Any) -> str:
     ad_set = result.get("ad_set") or {}
     audience = result.get("audience") or {}
     interests = audience.get("interests") or []
-    return (
+    parts = [
         f"Created PAUSED campaign '{campaign.get('name')}' (id: {campaign.get('id')}) "
         f"and ad set '{ad_set.get('name')}' (id: {ad_set.get('id')}) "
-        f"with {len(interests)} resolved interest(s)."
-    )
+        f"with {len(interests)} resolved interest(s).",
+        f"Performance goal: {ad_set.get('optimization_goal')}.",
+    ]
+    if ad_set.get("destination_type"):
+        parts.append(f"Destination: {ad_set['destination_type']}.")
+    if ad_set.get("placements"):
+        parts.append(f"Placements: {', '.join(ad_set['placements'])}.")
+    locations = audience.get("locations") or []
+    if locations:
+        names = ", ".join(str(loc.get("name")) for loc in locations if loc.get("name"))
+        if names:
+            parts.append(f"Locations: {names}.")
+    for note in result.get("notes") or []:
+        parts.append(f"Note: {note}")
+    return " ".join(parts)
 
 
 def _summarize_create_campaign(result: Any) -> str:

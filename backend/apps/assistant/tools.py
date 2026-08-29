@@ -20,7 +20,12 @@ from .errors import ToolExecutionError, map_tool_exception
 from .formatting import format_tool_payload
 from .interests import search_ad_interests
 from apps.meta_graph import MetaGraphClient
-from apps.meta_graph.payloads import build_graph_ad_set_payload, build_graph_campaign_payload
+from apps.meta_graph.geo import search_ad_geolocations
+from apps.meta_graph.payloads import (
+    build_graph_ad_set_payload,
+    build_graph_campaign_payload,
+    split_ad_set_notes,
+)
 from .mcp_builder import require_fields
 from .playbook import create_local_campaign
 
@@ -30,6 +35,24 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "function": {
             "name": "search_interests",
             "description": "Search Meta ad interests and return real interest IDs. Always call this before using interests in targeting.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "limit": {"type": "integer", "default": 8},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_locations",
+            "description": (
+                "Search Meta ad geolocations (cities, regions, countries) and return real geo keys. "
+                "Call this before targeting a specific city such as Nairobi."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -114,10 +137,44 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": ["IMPRESSIONS", "LINK_CLICKS", "POST_ENGAGEMENT", "VIDEO_VIEWS"],
                     },
-                    "optimization_goal": {"type": "string"},
-                    "bid_amount_cents": {
+                    "optimization_goal": {
+                        "type": "string",
+                        "description": "Optional. Auto-selected from the objective, destination, and available Pixel/Page if omitted.",
+                    },
+                    "destination_type": {
+                        "type": "string",
+                        "enum": [
+                            "WHATSAPP",
+                            "MESSENGER",
+                            "INSTAGRAM_DIRECT",
+                            "WEBSITE",
+                            "PHONE_CALL",
+                            "ON_AD",
+                        ],
+                        "description": "Where the ad sends people. Use WHATSAPP for 'WhatsApp messages'.",
+                    },
+                    "placements": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "facebook",
+                                "instagram",
+                                "audience_network",
+                                "messenger",
+                                "threads",
+                            ],
+                        },
+                        "description": "Publisher platforms. Omit for automatic placements.",
+                    },
+                    "locations": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "City/region names to target, e.g. ['Nairobi']. Resolved to Meta geo keys.",
+                    },
+                    "radius_miles": {
                         "type": "integer",
-                        "description": "Optional bid cap in account currency units; auto-inferred from budget if omitted",
+                        "description": "Radius around each resolved city (default 15).",
                     },
                 },
                 "required": ["brief", "campaign_name"],
@@ -177,21 +234,42 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "type": "string",
                         "enum": ["IMPRESSIONS", "LINK_CLICKS", "POST_ENGAGEMENT", "VIDEO_VIEWS"],
                     },
-                    "optimization_goal": {"type": "string"},
+                    "objective": {
+                        "type": "string",
+                        "description": "Parent campaign objective, used to pick a compatible performance goal.",
+                    },
+                    "optimization_goal": {
+                        "type": "string",
+                        "description": "Optional. Corrected automatically if incompatible with the objective.",
+                    },
+                    "destination_type": {
+                        "type": "string",
+                        "enum": [
+                            "WHATSAPP",
+                            "MESSENGER",
+                            "INSTAGRAM_DIRECT",
+                            "WEBSITE",
+                            "PHONE_CALL",
+                            "ON_AD",
+                        ],
+                    },
+                    "placements": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Publisher platforms, e.g. ['facebook']. Omit for automatic placements.",
+                    },
                     "targeting": {
                         "type": "object",
                         "description": "Meta targeting JSON with geo_locations and optional flexible_spec interests with ids",
                     },
                     "bid_amount_cents": {
                         "type": "integer",
-                        "description": "Optional bid cap in account currency units; auto-inferred from budget if omitted",
+                        "description": "Optional bid cap. Omit to let Meta use lowest cost.",
                     },
                 },
                 "required": [
                     "campaign_id",
                     "ad_set_name",
-                    "billing_event",
-                    "optimization_goal",
                     "targeting",
                 ],
             },
@@ -276,6 +354,16 @@ def _execute_tool(
             )
         }
 
+    if name == "search_locations":
+        require_fields(arguments, "query")
+        return {
+            "locations": search_ad_geolocations(
+                arguments["query"],
+                access_token=token,
+                limit=int(arguments.get("limit") or 8),
+            )
+        }
+
     if name == "suggest_audience":
         require_fields(arguments, "brief")
         result = suggest_audience(arguments["brief"], access_token=token)
@@ -312,9 +400,14 @@ def _execute_tool(
             return client.create_campaign(ad_account_id, payload)
 
     if name == "create_ad_set":
-        payload = build_graph_ad_set_payload(connection=connection, arguments=arguments)
+        payload, notes = split_ad_set_notes(
+            build_graph_ad_set_payload(connection=connection, arguments=arguments)
+        )
         with MetaGraphClient(token) as client:
-            return client.create_ad_set(ad_account_id, payload)
+            result = client.create_ad_set(ad_account_id, payload)
+        if notes and isinstance(result, dict):
+            result = {**result, "notes": notes}
+        return result
 
     if name == "pause_campaign":
         require_fields(arguments, "campaign_id")

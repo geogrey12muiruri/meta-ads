@@ -15,7 +15,10 @@ from apps.assistant.tools import execute_tool
 
 class PlaybookHelperTests(SimpleTestCase):
     def test_infer_optimization_goal(self):
-        self.assertEqual(infer_optimization_goal("OUTCOME_SALES"), "OFFSITE_CONVERSIONS")
+        self.assertEqual(
+            infer_optimization_goal("OUTCOME_SALES", has_pixel=True), "OFFSITE_CONVERSIONS"
+        )
+        self.assertEqual(infer_optimization_goal("OUTCOME_SALES"), "LINK_CLICKS")
         self.assertEqual(infer_optimization_goal("OUTCOME_TRAFFIC"), "LINK_CLICKS")
 
     def test_extract_mcp_entity_id(self):
@@ -96,12 +99,73 @@ class CreateLocalCampaignTests(TestCase):
         ad_set_payload = mock_client.create_ad_set.call_args[0][1]
         self.assertIsInstance(ad_set_payload["targeting"], dict)
         self.assertIn("6003139266461", str(ad_set_payload["targeting"]))
-        self.assertEqual(
-            ad_set_payload["promoted_object"],
-            {"page_id": "115122070402740"},
+        self.assertEqual(ad_set_payload["optimization_goal"], "REACH")
+        # Budget lives on the campaign, so the ad set must not carry bid or budget fields.
+        self.assertNotIn("promoted_object", ad_set_payload)
+        self.assertNotIn("bid_strategy", ad_set_payload)
+        self.assertNotIn("lifetime_budget", ad_set_payload)
+        self.assertNotIn("_notes", ad_set_payload)
+
+    @patch("apps.assistant.playbook.resolve_locations")
+    @patch("apps.assistant.playbook.MetaGraphClient")
+    @patch("apps.assistant.playbook.suggest_audience")
+    def test_whatsapp_sales_campaign_targets_city_and_facebook(
+        self, mock_audience, mock_client_cls, mock_locations
+    ):
+        mock_audience.return_value = {
+            "ok": True,
+            "summary": "Nairobi home decor shoppers",
+            "interests": [{"id": "6003075578715", "name": "Home Decor"}],
+            "targeting": {
+                "age_min": 25,
+                "age_max": 55,
+                "geo_locations": {"countries": ["KE"]},
+                "flexible_spec": [
+                    {"interests": [{"id": "6003075578715", "name": "Home Decor"}]}
+                ],
+            },
+        }
+        mock_locations.return_value = (
+            {"cities": [{"key": "1024157", "radius": 15, "distance_unit": "mile"}]},
+            [{"key": "1024157", "name": "Nairobi", "type": "city", "country_code": "KE"}],
         )
-        self.assertEqual(ad_set_payload["bid_strategy"], "LOWEST_COST_WITH_BID_CAP")
-        self.assertEqual(ad_set_payload["bid_amount"], 500)
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.create_campaign.return_value = {"id": "camp_101", "status": "PAUSED"}
+        mock_client.create_ad_set.return_value = {"id": "adset_101", "status": "PAUSED"}
+        mock_client_cls.return_value = mock_client
+
+        result = create_local_campaign(
+            self.connection,
+            {
+                "brief": "Premium curtains for affluent Nairobi homes",
+                "campaign_name": "101-campaign",
+                "objective": "OUTCOME_SALES",
+                "destination_type": "whatsapp messages",
+                "placements": ["facebook"],
+                "locations": ["Nairobi"],
+                "total_budget_cents": 500000,
+                "run_days": 5,
+            },
+        )
+
+        ad_set_payload = mock_client.create_ad_set.call_args[0][1]
+        self.assertEqual(ad_set_payload["optimization_goal"], "CONVERSATIONS")
+        self.assertEqual(ad_set_payload["destination_type"], "WHATSAPP")
+        self.assertEqual(
+            ad_set_payload["promoted_object"], {"page_id": "115122070402740"}
+        )
+        self.assertEqual(
+            ad_set_payload["targeting"]["publisher_platforms"], ["facebook"]
+        )
+        self.assertEqual(
+            ad_set_payload["targeting"]["geo_locations"]["cities"][0]["key"], "1024157"
+        )
+        self.assertNotIn("countries", ad_set_payload["targeting"]["geo_locations"])
+        self.assertEqual(result["ad_set"]["optimization_goal"], "CONVERSATIONS")
+
+        campaign_payload = mock_client.create_campaign.call_args[0][1]
+        self.assertEqual(campaign_payload["bid_strategy"], "LOWEST_COST_WITHOUT_CAP")
 
     @patch("apps.assistant.playbook.suggest_audience")
     def test_create_local_campaign_fails_without_interests(self, mock_audience):
