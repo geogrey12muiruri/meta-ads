@@ -4,6 +4,7 @@ from .views import (
     AssistantChatView,
     AssistantReadinessView,
     AudienceSuggestView,
+    CampaignCreateLocalView,
     InterestSearchView,
 )
 
@@ -27,5 +28,10 @@ urlpatterns = [
         "workspaces/<int:workspace_id>/interests/",
         InterestSearchView.as_view(),
         name="assistant-interest-search",
+    ),
+    path(
+        "workspaces/<int:workspace_id>/campaigns/create-local/",
+        CampaignCreateLocalView.as_view(),
+        name="assistant-campaign-create-local",
     ),
 ]

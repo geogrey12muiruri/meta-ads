@@ -288,3 +288,26 @@ class AssistantApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["results"][0]["id"], "1")
+
+    @override_settings(OPENAI_API_KEY="sk-test")
+    @patch("apps.assistant.views.create_local_campaign")
+    def test_create_local_campaign_endpoint(self, mock_playbook):
+        mock_playbook.return_value = {
+            "ok": True,
+            "campaign": {"id": "c1", "name": "Fort Jesus Experience"},
+            "ad_set": {"id": "a1", "name": "Fort Jesus Experience Ad Set"},
+            "audience": {"interests": [{"id": "1", "name": "Tourism"}]},
+        }
+        response = self.client.post(
+            reverse("assistant-campaign-create-local", kwargs={"workspace_id": self.workspace.id}),
+            {
+                "brief": "Fort Jesus tours in Mombasa",
+                "campaign_name": "Fort Jesus Experience",
+                "total_budget_cents": 700000,
+                "run_days": 10,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["campaign"]["id"], "c1")
+        mock_playbook.assert_called_once()

@@ -21,6 +21,8 @@ def summarize_tool_result(name: str, result: Any) -> str:
         return _summarize_audience(result)
     if name == "list_campaigns":
         return _summarize_campaigns(result)
+    if name == "create_local_campaign":
+        return _summarize_local_campaign(result)
     if name == "create_campaign":
         return _summarize_create_campaign(result)
     if name == "create_ad_set":
@@ -80,6 +82,20 @@ def _summarize_campaigns(result: Any) -> str:
     if len(campaigns) > 10:
         lines.append(f"  ... and {len(campaigns) - 10} more")
     return "\n".join(lines)
+
+
+def _summarize_local_campaign(result: Any) -> str:
+    if not isinstance(result, dict) or not result.get("ok"):
+        return "Could not create the local campaign playbook."
+    campaign = result.get("campaign") or {}
+    ad_set = result.get("ad_set") or {}
+    audience = result.get("audience") or {}
+    interests = audience.get("interests") or []
+    return (
+        f"Created PAUSED campaign '{campaign.get('name')}' (id: {campaign.get('id')}) "
+        f"and ad set '{ad_set.get('name')}' (id: {ad_set.get('id')}) "
+        f"with {len(interests)} resolved interest(s)."
+    )
 
 
 def _summarize_create_campaign(result: Any) -> str:

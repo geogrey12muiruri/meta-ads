@@ -21,6 +21,7 @@ from .errors import ToolExecutionError, map_tool_exception
 from .formatting import format_tool_payload
 from .interests import search_ad_interests
 from .mcp_builder import build_ad_set_payload, build_campaign_payload, require_fields
+from .playbook import create_local_campaign
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -71,6 +72,50 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {"range_days": {"type": "integer", "enum": [7, 14, 30]}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_local_campaign",
+            "description": (
+                "One-shot playbook: suggest_audience → create_campaign (PAUSED) → create_ad_set (PAUSED). "
+                "Prefer this when the user wants a full campaign shell from a brief and budget."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "brief": {
+                        "type": "string",
+                        "description": "Product, geo, goal, and audience intent",
+                    },
+                    "campaign_name": {"type": "string"},
+                    "objective": {
+                        "type": "string",
+                        "enum": [
+                            "OUTCOME_AWARENESS",
+                            "OUTCOME_TRAFFIC",
+                            "OUTCOME_ENGAGEMENT",
+                            "OUTCOME_LEADS",
+                            "OUTCOME_SALES",
+                            "OUTCOME_APP_PROMOTION",
+                        ],
+                    },
+                    "total_budget_cents": {
+                        "type": "integer",
+                        "description": "Total budget in account currency minor units (e.g. 7000 KES → 700000)",
+                    },
+                    "daily_budget_cents": {"type": "integer"},
+                    "run_days": {"type": "integer"},
+                    "ad_set_name": {"type": "string"},
+                    "billing_event": {
+                        "type": "string",
+                        "enum": ["IMPRESSIONS", "LINK_CLICKS", "POST_ENGAGEMENT", "VIDEO_VIEWS"],
+                    },
+                    "optimization_goal": {"type": "string"},
+                },
+                "required": ["brief", "campaign_name"],
             },
         },
     },
@@ -169,7 +214,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
 ]
 
-_WRITE_TOOLS = frozenset({"create_campaign", "create_ad_set", "activate_campaign"})
+_WRITE_TOOLS = frozenset({"create_campaign", "create_ad_set", "create_local_campaign", "activate_campaign"})
 
 
 def _require_connection(connection: MetaConnection) -> str:
@@ -248,6 +293,9 @@ def _execute_tool(
             connection,
             range_days=int(arguments.get("range_days") or 7),
         )
+
+    if name == "create_local_campaign":
+        return create_local_campaign(connection, arguments, access_token=token)
 
     if name == "create_campaign":
         payload = build_campaign_payload(ad_account_id=ad_account_id, arguments=arguments)

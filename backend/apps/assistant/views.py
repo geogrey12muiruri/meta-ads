@@ -7,7 +7,9 @@ from apps.accounts.models import MetaConnection, Workspace
 
 from .agent import AssistantError, run_assistant
 from .audience import suggest_audience
+from .errors import ToolExecutionError
 from .interests import InterestSearchError, search_ad_interests
+from .playbook import create_local_campaign
 from .readiness import assess_connection_readiness
 
 
@@ -73,3 +75,42 @@ class InterestSearchView(APIView):
         except InterestSearchError as exc:
             return Response({"detail": str(exc)}, status=502)
         return Response({"results": interests})
+
+
+class CampaignCreateLocalView(APIView):
+    """Run suggest_audience → create_campaign → create_ad_set in one request."""
+
+    def post(self, request, workspace_id: int):
+        brief = (request.data.get("brief") or "").strip()
+        campaign_name = (request.data.get("campaign_name") or "").strip()
+        if not brief:
+            return Response({"detail": "brief is required"}, status=status.HTTP_400_BAD_REQUEST)
+        if not campaign_name:
+            return Response({"detail": "campaign_name is required"}, status=400)
+
+        connection = _connection(workspace_id)
+        readiness = assess_connection_readiness(connection)
+        if not readiness["ready"]:
+            return Response(
+                {"detail": " ".join(readiness["blockers"]), "readiness": readiness},
+                status=400,
+            )
+
+        arguments = {
+            "brief": brief,
+            "campaign_name": campaign_name,
+            "objective": request.data.get("objective"),
+            "total_budget_cents": request.data.get("total_budget_cents"),
+            "daily_budget_cents": request.data.get("daily_budget_cents"),
+            "run_days": request.data.get("run_days"),
+            "ad_set_name": request.data.get("ad_set_name"),
+            "billing_event": request.data.get("billing_event"),
+            "optimization_goal": request.data.get("optimization_goal"),
+        }
+        try:
+            result = create_local_campaign(connection, arguments)
+        except ToolExecutionError as exc:
+            return Response(exc.to_tool_payload(), status=exc.status)
+        except Exception as exc:  # OpenAI / MCP errors
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        return Response(result)

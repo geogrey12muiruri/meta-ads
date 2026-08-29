@@ -1,6 +1,6 @@
 databases:
   - name: meta-ads-db
-    plan: 0.1c-256mb
+    plan: free
     databaseName: meta_ads
     user: meta_ads
 
@@ -9,7 +9,7 @@ services:
     name: meta-ads-api
     runtime: python
     repo: https://github.com/geogrey12muiruri/meta-ads
-    plan: starter
+    plan: free
     region: frankfurt
     branch: main
     rootDir: backend
@@ -50,7 +50,7 @@ services:
     name: meta-ads-web
     runtime: node
     repo: https://github.com/geogrey12muiruri/meta-ads
-    plan: starter
+    plan: free
     region: frankfurt
     branch: main
     buildCommand: npx pnpm@9.15.9 install && npx pnpm@9.15.9 build
