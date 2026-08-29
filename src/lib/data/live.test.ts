@@ -145,6 +145,7 @@ describe("fetchWorkspaceSettings", () => {
             pixel_id: "333",
             scopes: [],
             has_ads_mcp_management: true,
+            has_ads_management: true,
           })
         );
       })

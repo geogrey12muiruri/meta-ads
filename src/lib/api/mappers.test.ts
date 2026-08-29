@@ -23,8 +23,9 @@ const connectedMeta: BackendMetaConnection = {
   facebook_page_id: "111",
   instagram_account_id: "222",
   pixel_id: "333",
-  scopes: ["ads_mcp_management"],
+  scopes: ["ads_mcp_management", "ads_management"],
   has_ads_mcp_management: true,
+  has_ads_management: true,
 };
 
 describe("mapWorkspace", () => {
@@ -53,6 +54,7 @@ describe("mapMetaConnection", () => {
       instagramAccount: "222",
       pixel: "333",
       hasAdsMcpManagement: true,
+      hasAdsManagement: true,
     });
   });
 
