@@ -1,8 +1,18 @@
 from django.urls import path
 
-from .views import AssistantChatView, AudienceSuggestView, InterestSearchView
+from .views import (
+    AssistantChatView,
+    AssistantReadinessView,
+    AudienceSuggestView,
+    InterestSearchView,
+)
 
 urlpatterns = [
+    path(
+        "workspaces/<int:workspace_id>/readiness/",
+        AssistantReadinessView.as_view(),
+        name="assistant-readiness",
+    ),
     path(
         "workspaces/<int:workspace_id>/chat/",
         AssistantChatView.as_view(),

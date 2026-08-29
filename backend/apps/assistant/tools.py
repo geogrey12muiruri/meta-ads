@@ -17,10 +17,10 @@ from apps.insights.services import get_dashboard_metrics
 from apps.mcp_client import MetaAdsMCPAuthError, MetaAdsMCPClient, MetaAdsMCPError
 
 from .audience import suggest_audience
-from .campaigns import campaign_schedule, normalize_special_ad_categories
+from .errors import ToolExecutionError, map_tool_exception
 from .formatting import format_tool_payload
-from .interests import InterestSearchError, search_ad_interests
-from .mcp_payload import mcp_json, parse_mcp_json
+from .interests import search_ad_interests
+from .mcp_builder import build_ad_set_payload, build_campaign_payload, require_fields
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
@@ -78,7 +78,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "create_campaign",
-            "description": "Create a PAUSED Meta campaign via Ads MCP.",
+            "description": "Create a PAUSED Meta campaign via Ads MCP. ad_account_id is injected automatically.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -96,15 +96,15 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     },
                     "daily_budget_cents": {
                         "type": "integer",
-                        "description": "Optional CBO daily budget in account currency minor units (cents)",
+                        "description": "CBO daily budget in account currency minor units",
                     },
                     "lifetime_budget_cents": {
                         "type": "integer",
-                        "description": "Optional CBO lifetime budget in account currency minor units (cents)",
+                        "description": "CBO lifetime budget in account currency minor units",
                     },
                     "run_days": {
                         "type": "integer",
-                        "description": "Optional schedule length in days (used with lifetime budget)",
+                        "description": "Schedule length in days (sets start/stop timestamps)",
                     },
                 },
                 "required": ["campaign_name", "objective"],
@@ -122,6 +122,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                     "campaign_id": {"type": "string"},
                     "ad_set_name": {"type": "string"},
                     "daily_budget_cents": {"type": "integer"},
+                    "lifetime_budget_cents": {"type": "integer"},
                     "billing_event": {
                         "type": "string",
                         "enum": ["IMPRESSIONS", "LINK_CLICKS", "POST_ENGAGEMENT", "VIDEO_VIEWS"],
@@ -158,7 +159,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "activate_campaign",
-            "description": "Activate a paused campaign (starts spend).",
+            "description": "Activate a paused campaign (starts spend). Only when user explicitly requests.",
             "parameters": {
                 "type": "object",
                 "properties": {"campaign_id": {"type": "string"}},
@@ -168,23 +169,51 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
     },
 ]
 
+_WRITE_TOOLS = frozenset({"create_campaign", "create_ad_set", "activate_campaign"})
+
 
 def _require_connection(connection: MetaConnection) -> str:
     if not connection.connected or not connection.access_token:
-        raise CampaignServiceError("Meta account is not connected", status=400)
+        raise ToolExecutionError("Meta account is not connected", status=400, code="not_connected")
     if not connection.has_ads_mcp_management:
-        raise CampaignServiceError("Missing ads_mcp_management scope", status=403)
+        raise ToolExecutionError(
+            "Missing ads_mcp_management scope",
+            status=403,
+            code="missing_scope",
+        )
     ad_account_id = normalize_ad_account_id(connection.ad_account_id)
     if not ad_account_id:
-        raise CampaignServiceError("Ad account is not configured", status=400)
+        raise ToolExecutionError(
+            "Ad account is not configured on this workspace",
+            status=400,
+            code="missing_ad_account",
+        )
     return ad_account_id
 
 
 def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any]) -> Any:
     token = connection.access_token
-    ad_account_id = normalize_ad_account_id(connection.ad_account_id)
+
+    try:
+        return _execute_tool(connection, name, arguments, token=token)
+    except Exception as exc:  # noqa: BLE001 — boundary converts to structured tool errors
+        raise map_tool_exception(exc) from exc
+
+
+def _execute_tool(
+    connection: MetaConnection,
+    name: str,
+    arguments: dict[str, Any],
+    *,
+    token: str,
+) -> Any:
+    if name in _WRITE_TOOLS:
+        ad_account_id = _require_connection(connection)
+    else:
+        ad_account_id = normalize_ad_account_id(connection.ad_account_id)
 
     if name == "search_interests":
+        require_fields(arguments, "query")
         return {
             "interests": search_ad_interests(
                 arguments["query"],
@@ -194,7 +223,22 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
         }
 
     if name == "suggest_audience":
-        return suggest_audience(arguments["brief"], access_token=token)
+        require_fields(arguments, "brief")
+        result = suggest_audience(arguments["brief"], access_token=token)
+        if not result.get("ok"):
+            raise ToolExecutionError(
+                result.get("error") or "Audience suggestion failed",
+                status=502,
+                code="audience_failed",
+                details={"plan": result.get("plan")},
+            )
+        if not (result.get("interests") or []):
+            raise ToolExecutionError(
+                "No Meta interests could be resolved for this brief. Try broader keywords or a different geo.",
+                status=400,
+                code="audience_empty",
+            )
+        return result
 
     if name == "list_campaigns":
         return {"results": list_campaigns(connection)}
@@ -206,74 +250,38 @@ def execute_tool(connection: MetaConnection, name: str, arguments: dict[str, Any
         )
 
     if name == "create_campaign":
-        ad_account_id = _require_connection(connection)
-        lifetime_budget = arguments.get("lifetime_budget_cents")
-        daily_budget = arguments.get("daily_budget_cents")
-        run_days = int(arguments.get("run_days") or 0)
-        if not lifetime_budget and daily_budget and run_days > 0:
-            lifetime_budget = int(daily_budget) * run_days
-
-        payload: dict[str, Any] = {
-            "ad_account_id": ad_account_id,
-            "campaign_name": arguments["campaign_name"],
-            "objective": arguments["objective"],
-            "buying_type": "AUCTION",
-            "special_ad_categories": normalize_special_ad_categories(
-                arguments.get("special_ad_categories")
-            ),
-        }
-        payload.update(campaign_schedule(run_days))
-        if daily_budget and not lifetime_budget:
-            payload["campaign_daily_budget"] = int(daily_budget)
-        if lifetime_budget:
-            payload["campaign_lifetime_budget"] = int(lifetime_budget)
-        try:
-            with MetaAdsMCPClient(token) as client:
-                return client.create_campaign(payload)
-        except (MetaAdsMCPAuthError, MetaAdsMCPError) as exc:
-            raise CampaignServiceError(str(exc), status=502) from exc
+        payload = build_campaign_payload(ad_account_id=ad_account_id, arguments=arguments)
+        with MetaAdsMCPClient(token) as client:
+            return client.create_campaign(payload)
 
     if name == "create_ad_set":
-        ad_account_id = _require_connection(connection)
-        targeting = parse_mcp_json(arguments.get("targeting"))
-        # Guard: reject interest entries without ids
-        for block in targeting.get("flexible_spec") or []:
-            for interest in block.get("interests") or []:
-                if not interest.get("id"):
-                    raise CampaignServiceError(
-                        "Interest entries must include Meta interest id from search_interests",
-                        status=400,
-                    )
-        payload: dict[str, Any] = {
-            "ad_account_id": ad_account_id,
-            "campaign_id": arguments["campaign_id"],
-            "ad_set_name": arguments["ad_set_name"],
-            "billing_event": arguments["billing_event"],
-            "optimization_goal": arguments["optimization_goal"],
-            "targeting": mcp_json(targeting),
-        }
-        if arguments.get("daily_budget_cents"):
-            payload["daily_budget"] = int(arguments["daily_budget_cents"])
-        if arguments.get("lifetime_budget_cents"):
-            payload["lifetime_budget"] = int(arguments["lifetime_budget_cents"])
-        if connection.facebook_page_id:
-            payload["promoted_object"] = mcp_json({"page_id": connection.facebook_page_id})
-        try:
-            with MetaAdsMCPClient(token) as client:
-                return client.call_tool("ads_create_ad_set", payload)
-        except (MetaAdsMCPAuthError, MetaAdsMCPError) as exc:
-            raise CampaignServiceError(str(exc), status=502) from exc
+        payload = build_ad_set_payload(
+            ad_account_id=ad_account_id,
+            connection=connection,
+            arguments=arguments,
+        )
+        with MetaAdsMCPClient(token) as client:
+            return client.call_tool("ads_create_ad_set", payload)
 
     if name == "pause_campaign":
+        require_fields(arguments, "campaign_id")
         return pause_campaign(connection, arguments["campaign_id"])
 
     if name == "activate_campaign":
+        require_fields(arguments, "campaign_id")
         return activate_campaign(connection, arguments["campaign_id"])
 
-    raise CampaignServiceError(f"Unknown tool: {name}", status=400)
+    raise ToolExecutionError(f"Unknown tool: {name}", status=400, code="unknown_tool")
 
 
 def tool_result_json(result: Any, *, tool_name: str | None = None) -> str:
     if tool_name:
         return format_tool_payload(tool_name, result)
     return json.dumps(result, default=str)
+
+
+def tool_error_json(error: ToolExecutionError, *, tool_name: str | None = None) -> str:
+    payload = error.to_tool_payload()
+    if tool_name:
+        return format_tool_payload(tool_name, payload)
+    return json.dumps(payload, default=str)

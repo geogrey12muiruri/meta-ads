@@ -2,37 +2,51 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from django.conf import settings
 from openai import OpenAI
 
 from apps.accounts.models import MetaConnection
-from apps.campaigns.services import CampaignServiceError
 
-from .tools import TOOL_DEFINITIONS, execute_tool, tool_result_json
+from .errors import ToolExecutionError, map_tool_exception
+from .readiness import assess_connection_readiness, readiness_prompt_block
+from .tools import TOOL_DEFINITIONS, execute_tool, tool_error_json, tool_result_json
 
 SYSTEM_PROMPT = """You are Ad Assistant for Meta (Facebook/Instagram) advertising.
 You manage ads through Meta Ads MCP tools and must follow these rules:
 
-1. NEVER invent Meta interest IDs. Always call search_interests or suggest_audience first.
-2. When building targeting.flexible_spec.interests, each item needs {"id": "...", "name": "..."}.
-3. New campaigns/ad sets are created PAUSED. Only activate_campaign when the user explicitly asks.
-4. Prefer suggest_audience for audience generation from a brief — it returns ready targeting JSON.
-5. NEVER ask the user for ad_account_id — it is injected automatically from the connected workspace.
-6. If the user gives enough info (product, location, budget, duration), infer sensible defaults and proceed:
-   - campaign name: short slug from the offer (e.g. "Fort Jesus Experience")
-   - objective: OUTCOME_SALES for sales/bookings, OUTCOME_TRAFFIC for website visits, OUTCOME_AWARENESS for reach
-   - budget: total amount over N days → lifetime_budget_cents = total * 100, run_days = N
-7. For create_campaign, do NOT set special_ad_categories unless legally required (housing/employment/credit/political).
-8. After suggest_audience succeeds, call create_campaign then create_ad_set using the returned targeting object.
-9. Format every user-facing reply with clear sections and bullet lists:
-   ### Plan
-   ### Audience
-   ### Campaign
-   ### Next steps
-10. Summarize tool results in plain language; do not dump raw JSON unless asked.
-11. Be concise and action-oriented.
+## Reliability
+1. NEVER invent Meta interest IDs — call search_interests or suggest_audience first.
+2. NEVER ask for ad_account_id, page_id, or pixel_id — they are injected from the connected workspace.
+3. If a tool returns error/recoverable=false, explain the blocker and tell the user how to fix it in Settings.
+4. If suggest_audience fails or returns zero interests, broaden keywords or geo — do not proceed to create_ad_set.
+
+## Campaign workflow (multi-step)
+For "create a campaign" requests with enough detail, run this sequence in one conversation:
+1. suggest_audience (or search_interests) → get targeting with real IDs
+2. create_campaign (PAUSED) → capture campaign_id from tool result data
+3. create_ad_set (PAUSED) → pass targeting from step 1; set ad-set budget if campaign has no CBO budget
+
+Infer defaults when the user omits them:
+- campaign name: short slug from the offer (e.g. "Fort Jesus Experience")
+- objective: OUTCOME_SALES for bookings/sales, OUTCOME_TRAFFIC for site visits, OUTCOME_AWARENESS for reach
+- budget: total over N days → lifetime_budget_cents = total * 100, run_days = N (account currency minor units)
+
+## Meta constraints
+- special_ad_categories: only for housing/employment/credit/political — normal tourism/sales use none (omit field).
+- New campaigns/ad sets are PAUSED. Only activate_campaign when the user explicitly asks to go live.
+- targeting.flexible_spec interests must be {"id","name"} objects from tool results.
+
+## Response format
+Use markdown sections:
+### Plan
+### Audience
+### Campaign
+### Next steps
+
+Summarize tool results in plain language. Do not dump raw JSON unless asked.
 """
 
 
@@ -47,15 +61,21 @@ def run_assistant(
     message: str,
     *,
     history: list[dict[str, str]] | None = None,
-    max_iterations: int = 8,
+    max_iterations: int = 12,
 ) -> dict[str, Any]:
     if not settings.OPENAI_API_KEY:
         raise AssistantError("OPENAI_API_KEY is not configured", status=503)
-    if not connection.connected or not connection.access_token:
-        raise AssistantError("Connect a Meta account before using the assistant", status=400)
+
+    readiness = assess_connection_readiness(connection)
+    if not readiness["ready"]:
+        raise AssistantError(
+            " ".join(readiness["blockers"]),
+            status=400,
+        )
 
     client = OpenAI(api_key=settings.OPENAI_API_KEY)
-    messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    system = f"{SYSTEM_PROMPT}\n\n{readiness_prompt_block(readiness)}"
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for item in history or []:
         if item.get("role") in {"user", "assistant"} and item.get("content"):
             messages.append({"role": item["role"], "content": item["content"]})
@@ -64,13 +84,17 @@ def run_assistant(
     tool_trace: list[dict[str, Any]] = []
 
     for _ in range(max_iterations):
-        response = client.chat.completions.create(
-            model=settings.OPENAI_MODEL,
-            messages=messages,
-            tools=TOOL_DEFINITIONS,
-            tool_choice="auto",
-            temperature=0.2,
-        )
+        try:
+            response = client.chat.completions.create(
+                model=settings.OPENAI_MODEL,
+                messages=messages,
+                tools=TOOL_DEFINITIONS,
+                tool_choice="auto",
+                temperature=0.2,
+            )
+        except Exception as exc:  # noqa: BLE001
+            raise AssistantError(f"OpenAI request failed: {exc}", status=502) from exc
+
         choice = response.choices[0]
         msg = choice.message
 
@@ -93,8 +117,6 @@ def run_assistant(
                 }
             )
             for tc in msg.tool_calls:
-                import json
-
                 try:
                     args = json.loads(tc.function.arguments or "{}")
                 except json.JSONDecodeError:
@@ -105,14 +127,29 @@ def run_assistant(
                     tool_trace.append(
                         {"tool": tc.function.name, "arguments": args, "ok": True}
                     )
-                except (CampaignServiceError, AssistantError) as exc:
-                    payload = tool_result_json({"error": str(exc)})
+                except ToolExecutionError as exc:
+                    payload = tool_error_json(exc, tool_name=tc.function.name)
                     tool_trace.append(
                         {
                             "tool": tc.function.name,
                             "arguments": args,
                             "ok": False,
                             "error": str(exc),
+                            "code": exc.code,
+                            "recoverable": exc.recoverable,
+                        }
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    mapped = map_tool_exception(exc)
+                    payload = tool_error_json(mapped, tool_name=tc.function.name)
+                    tool_trace.append(
+                        {
+                            "tool": tc.function.name,
+                            "arguments": args,
+                            "ok": False,
+                            "error": str(mapped),
+                            "code": mapped.code,
+                            "recoverable": mapped.recoverable,
                         }
                     )
                 messages.append(
@@ -128,6 +165,9 @@ def run_assistant(
             "reply": msg.content or "",
             "tool_trace": tool_trace,
             "model": settings.OPENAI_MODEL,
+            "readiness": {
+                "warnings": readiness.get("warnings") or [],
+            },
         }
 
     raise AssistantError("Assistant exceeded tool-call iterations", status=502)

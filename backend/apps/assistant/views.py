@@ -8,12 +8,21 @@ from apps.accounts.models import MetaConnection, Workspace
 from .agent import AssistantError, run_assistant
 from .audience import suggest_audience
 from .interests import InterestSearchError, search_ad_interests
+from .readiness import assess_connection_readiness
 
 
 def _connection(workspace_id: int) -> MetaConnection:
     workspace = get_object_or_404(Workspace, pk=workspace_id)
     connection, _ = MetaConnection.objects.get_or_create(workspace=workspace)
     return connection
+
+
+class AssistantReadinessView(APIView):
+    """Return whether the workspace can run assistant write tools."""
+
+    def get(self, request, workspace_id: int):
+        connection = _connection(workspace_id)
+        return Response(assess_connection_readiness(connection))
 
 
 class AssistantChatView(APIView):
